@@ -68,7 +68,8 @@ The game reads aloud with the browser's built-in voice. If you record clips with
 1. On your own computer, in this folder, check what would be recorded. This is free and sends nothing:
    `node tools/make-audio.mjs --dry-run`
 2. Record a small test batch first:
-   `ELEVENLABS_API_KEY=your_key ELEVENLABS_VOICE_ID=voice_id node tools/make-audio.mjs --limit 10`
+   `ELEVENLABS_API_KEY=your_key node tools/make-audio.mjs --limit 10`
+   The voice is set to Rachel – Warm. To use a different voice, add `ELEVENLABS_VOICE_ID=...`.
 3. When you're happy with the voice, run it again without `--limit` to record the rest.
 4. Open `audio/review.html` and listen. Re-record any bad clips with `--redo KEY1,KEY2`.
 5. Commit the `audio` folder and `js/audio-manifest.js`, then push.

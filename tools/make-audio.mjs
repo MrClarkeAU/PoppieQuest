@@ -9,10 +9,10 @@
          node tools/make-audio.mjs --dry-run
 
     2. Record (needs Node 18 or newer):
-         ELEVENLABS_API_KEY=your_key ELEVENLABS_VOICE_ID=voice_id node tools/make-audio.mjs
+         ELEVENLABS_API_KEY=your_key node tools/make-audio.mjs
 
        Windows PowerShell:
-         $env:ELEVENLABS_API_KEY="your_key"; $env:ELEVENLABS_VOICE_ID="voice_id"; node tools/make-audio.mjs
+         $env:ELEVENLABS_API_KEY="your_key"; node tools/make-audio.mjs
 
     3. Open audio/review.html in a browser and listen. To re-record bad clips:
          ... node tools/make-audio.mjs --redo key1,key2
@@ -27,7 +27,7 @@
 
   Environment:
     ELEVENLABS_API_KEY   required to record
-    ELEVENLABS_VOICE_ID  required to record (copy it from your ElevenLabs voice library)
+    ELEVENLABS_VOICE_ID  optional, default pjRN70TpPrZwgTVcpRGt (Rachel - Warm)
     ELEVENLABS_MODEL     optional, default eleven_multilingual_v2
     ELEVENLABS_FORMAT    optional, default mp3_22050_32 (small files that sound fine for speech)
 */
@@ -80,9 +80,9 @@ if (flag('--dry-run')) {
   process.exit(0);
 }
 
-const KEY = process.env.ELEVENLABS_API_KEY, VOICE = process.env.ELEVENLABS_VOICE_ID;
-if (!KEY || !VOICE) {
-  console.error('\nSet ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID first (see the top of this file).');
+const KEY = process.env.ELEVENLABS_API_KEY, VOICE = process.env.ELEVENLABS_VOICE_ID || 'pjRN70TpPrZwgTVcpRGt'; // default: Rachel - Warm
+if (!KEY) {
+  console.error('\nSet ELEVENLABS_API_KEY first (see the top of this file).');
   process.exit(1);
 }
 const MODEL = process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2';
@@ -107,6 +107,8 @@ for (const it of todo.slice(0, limit)) {
     const msg = await res.text();
     if (res.status === 429 && attempt < 3) { await sleep(5000 * attempt); continue; }
     console.error(`\nElevenLabs said ${res.status} for "${it.text.slice(0, 50)}": ${msg.slice(0, 300)}`);
+    if (res.status === 404 || /voice/i.test(msg)) console.error('If the voice was not found, add "Rachel - Warm" to My Voices in ElevenLabs, then run this again.');
+    if (res.status === 401) console.error('The API key was not accepted. Check it in ElevenLabs under your profile, API keys.');
     writeOutputs();
     process.exit(1);
   }
