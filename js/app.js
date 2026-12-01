@@ -9,14 +9,19 @@
   function fresh() {
     return {
       v: 1, hero: null, dragon: null, xp: 0, level: 1, gold: 0,
-      units: {}, lanterns: {}, missed: {}, owned: [], equip: { hat: null, dacc: [] },
+      units: {}, lanterns: {}, missed: {}, owned: [], equip: { hat: null, held: null, dacc: [], cloak: null, pattern: null, dskin: null },
+      home: { wall: 'wall-cream', bed: 'bed-basic' }, homeOwned: ['wall-cream', 'bed-basic'], stickers: {}, pendingRelight: null,
       daily: { last: null, days: [] }, log: [], writing: [], introSeen: false, pin: null,
       settings: { autoRead: true, sound: true, rate: 0.9, voiceURI: null, spellMode: 'auto' },
       created: U.today()
     };
   }
   function load() {
-    try { var raw = localStorage.getItem(SAVE_KEY); if (raw) { var d = JSON.parse(raw), f = fresh(); d.settings = Object.assign(f.settings, d.settings || {}); d.equip = Object.assign(f.equip, d.equip || {}); return Object.assign(f, d); } } catch (e) { }
+    try { var raw = localStorage.getItem(SAVE_KEY); if (raw) { var d = JSON.parse(raw), f = fresh(); d.settings = Object.assign(f.settings, d.settings || {}); d.equip = Object.assign(f.equip, d.equip || {}); d.home = Object.assign(f.home, d.home || {});
+      d.homeOwned = (d.homeOwned || []).concat(f.homeOwned.filter(function (x) { return (d.homeOwned || []).indexOf(x) < 0; }));
+      var out = Object.assign(f, d);
+      if (out.hero && out.hero.baseCloak) { if (out.hero.cloak !== out.hero.baseCloak) out.equip.cloak = out.hero.cloak; out.hero.cloak = out.hero.baseCloak; delete out.hero.baseCloak; }
+      return out; } } catch (e) { }
     return fresh();
   }
   var S = load();
@@ -32,29 +37,40 @@
   function guardianOpen(r) { return r.units.length > 0 && masteredCount(r) === r.units.length; }
   function litCount() { return CT.regions.filter(function (r) { return S.lanterns[r.id]; }).length; }
   function xpNeeded(l) { return 80 + l * 40; }
-  function dragonStage() { if (!S.dragon || !S.dragon.hatched) return 0; return S.level >= 6 ? 2 : 1; }
-  function dragonData() { return { color: S.dragon ? S.dragon.color : '#4FB3A9', stage: dragonStage(), acc: S.equip.dacc }; }
-  function heroLook() { return Object.assign({}, S.hero, { hat: S.equip.hat }); }
+  function dragonStage() { if (!S.dragon || !S.dragon.hatched) return 0; return S.level >= 12 ? 3 : S.level >= 6 ? 2 : 1; }
+  function dragonData() { return { color: S.dragon ? S.dragon.color : '#4FB3A9', stage: dragonStage(), acc: S.equip.dacc, traits: Object.keys(S.lanterns), skin: S.equip.dskin }; }
+  function heroLook() { var e = S.equip; return Object.assign({}, S.hero, { hat: e.hat, held: e.held, pattern: e.pattern, cloak: e.cloak || S.hero.cloak }); }
+  function pairHTML(mood) { return ART.hero(heroLook(), 'pair-hero', mood) + ART.dragon(dragonData(), mood === 'cheer' ? 'jump' : 'bob', mood); }
+  function setPair(mood) { var el = document.getElementById('pair'); if (el) el.innerHTML = pairHTML(mood); }
   function dragonName() { return S.dragon && S.dragon.name ? S.dragon.name : 'your dragon'; }
   function spellMode() { if (S.settings.spellMode !== 'auto') return S.settings.spellMode; return A.canSpeak() ? 'listen' : 'look'; }
   function heroName() { return S.hero ? esc(S.hero.name) : 'Hero'; }
 
   /* ================= Shop ================= */
-  var SHOP = [
-    { id: 'hat-star', kind: 'hat', val: 'star', name: 'Star hair clip', price: 20 },
-    { id: 'hat-bandana', kind: 'hat', val: 'bandana', name: 'Adventurer\'s bandana', price: 30 },
-    { id: 'hat-flowers', kind: 'hat', val: 'flowers', name: 'Flower crown', price: 40 },
-    { id: 'hat-helmet', kind: 'hat', val: 'helmet', name: 'Knight\'s helmet', price: 60 },
-    { id: 'hat-wizard', kind: 'hat', val: 'wizard', name: 'Wizard hat', price: 80 },
-    { id: 'hat-crown', kind: 'hat', val: 'crown', name: 'Golden crown', price: 120 },
-    { id: 'd-scarf', kind: 'dacc', val: 'scarf', name: 'Cosy scarf (dragon)', price: 25 },
-    { id: 'd-flower', kind: 'dacc', val: 'flower', name: 'Daisy (dragon)', price: 25 },
-    { id: 'd-bow', kind: 'dacc', val: 'bow', name: 'Pink bow (dragon)', price: 35 },
-    { id: 'd-glasses', kind: 'dacc', val: 'glasses', name: 'Reading glasses (dragon)', price: 45 },
-    { id: 'd-crown', kind: 'dacc', val: 'crown', name: 'Tiny crown (dragon)', price: 90 },
-    { id: 'cloak-night', kind: 'cloak', val: '#1F2B5C', name: 'Midnight cloak', price: 50 },
-    { id: 'cloak-gold', kind: 'cloak', val: '#E0A82E', name: 'Golden cloak', price: 100 }
-  ];
+  var SHOP = [];
+  ['hero', 'dragon'].forEach(function (t) { window.LQ_SHOP[t].forEach(function (g) { g.items.forEach(function (it) { it.tab = t; SHOP.push(it); }); }); });
+  var HOME = window.LQ_HOME;
+  function homeItem(id) { var f = null; HOME.forEach(function (sl) { sl.items.forEach(function (it) { if (it.id === id) f = { item: it, slot: sl }; }); }); return f; }
+  var STICKERS = window.LQ_STICKERS.concat(Object.keys(CT.units).map(function (id) { var u = CT.units[id]; return { id: 'perfect-' + id, emoji: u.icon, name: 'Perfect: ' + u.title, hint: 'Get every question right in the ' + u.title + ' trial', perfect: true }; }));
+
+  /* ================= Stickers ================= */
+  function award(id, list) { if (!S.stickers[id]) { S.stickers[id] = U.today(); var st = STICKERS.find(function (x) { return x.id === id; }); if (st && list) list.push(st); } }
+  function checkStickers() {
+    var got = [];
+    if (S.dragon && S.dragon.hatched) award('first-hatch', got);
+    if (S.owned.length || S.homeOwned.length > 2) award('first-shop', got);
+    if (Object.keys(S.units).some(function (k) { return S.units[k].stretch; })) award('hero-mode', got);
+    [5, 20, 50].forEach(function (n) { if (S.daily.days.length >= n) award('daily-' + n, got); });
+    [1, 5, 10].forEach(function (n) { if (S.writing.length >= n) award('writer-' + n, got); });
+    if (S.writing.some(function (w) { return w.stars >= 3; })) award('stars-3', got);
+    [5, 10, 15].forEach(function (n) { if (S.level >= n) award('level-' + n, got); });
+    var filled = Object.keys(S.home).filter(function (k) { return S.home[k] && S.home[k] !== 'wall-cream' && S.home[k] !== 'bed-basic'; }).length;
+    if (filled >= 5) award('decorator', got);
+    CT.regions.forEach(function (r) { if (S.lanterns[r.id]) award('lantern-' + r.id, got); });
+    if (litCount() >= 4) award('all-lanterns', got);
+    return got;
+  }
+  function stickerToasts(list) { list.forEach(function (st, i) { setTimeout(function () { toast('New sticker: ' + st.emoji + ' ' + st.name + '!'); A.sfx('coin'); }, 300 + i * 1900); }); }
 
   /* ================= Helpers ================= */
   function speakBtn(text, label) { return '<button class="speak" data-act="say" data-say="' + esc(text) + '" aria-label="' + (label || 'Read aloud') + '">🔊</button>'; }
@@ -78,7 +94,8 @@
   }
   function closeModal() { var m = document.querySelector('.modal-wrap'); if (m) m.remove(); }
   function toast(t) {
-    var el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el);
+    var n = document.querySelectorAll('.toast').length;
+    var el = document.createElement('div'); el.className = 'toast'; el.textContent = t; el.style.bottom = (24 + n * 58) + 'px'; document.body.appendChild(el);
     setTimeout(function () { el.classList.add('out'); }, 1800); setTimeout(function () { el.remove(); }, 2300);
   }
   function floatReward(text, anchor) {
@@ -105,7 +122,7 @@
     if (!unlocked) return renderGate();
     if (!S.hero) return renderCreate();
     if (!S.introSeen) return renderIntro();
-    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent, studio: renderStudio, write: renderWrite }[view.name] || renderMap;
+    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent, studio: renderStudio, write: renderWrite, home: renderHome, mirror: renderMirror }[view.name] || renderMap;
     f();
   }
 
@@ -127,11 +144,30 @@
   var PAL = {
     skin: ['#FBE0C3', '#F2C9A0', '#D9A27A', '#B07850', '#7A4E33', '#5A3826'],
     hair: ['#2B1D14', '#5A3825', '#9B5B2E', '#E3B25A', '#F2D37A', '#C8452F', '#8E7CC3'],
-    hairStyle: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly']],
+    hairStyle: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly'], ['pigtails', 'Pigtails'], ['braid', 'Braid'], ['puffs', 'Puffs'], ['scarf', 'Headscarf']],
     cloak: ['#7B5CD6', '#2BA79A', '#EF5D60', '#3C7DD9', '#F08A3C', '#D9668B'],
+    eyes: ['#5A3825', '#2F6FB0', '#3F8A4A', '#8A6A3B', '#3A2E4F', '#6E7F8C'],
+    tunic: ['#F6E7C8', '#FFFFFF', '#BFE3FF', '#FFD6E0', '#D9F2E6', '#FFE9A8'],
     egg: ['#4FB3A9', '#8E7CC3', '#EF7D5D', '#5C9DE0', '#F2B84B', '#E07AA8']
   };
-  var draft = { step: 1, name: '', skin: PAL.skin[1], hair: PAL.hair[1], hairStyle: 'long', cloak: PAL.cloak[0], egg: PAL.egg[0] };
+  var draft = { step: 1, name: '', skin: PAL.skin[1], hair: PAL.hair[1], hairStyle: 'long', cloak: PAL.cloak[0], egg: PAL.egg[0], eyes: PAL.eyes[0], tunic: PAL.tunic[0], freckles: false, glasses: false };
+  var mirror = null;
+  function lookEditor(o) {
+    function toggle(k, label) { return '<button class="btn small' + (o[k] ? ' on' : '') + '" data-act="draft" data-k="' + k + '" data-v="' + (!o[k]) + '">' + label + (o[k] ? ' ✓' : '') + '</button>'; }
+    return '<div class="create-grid"><div class="create-preview">' + ART.hero(o, '', 'happy') + '</div><div class="create-opts">' +
+      '<h3>Skin</h3>' + swatches('skin', PAL.skin, o.skin) +
+      '<h3>Hairstyle</h3><div class="seg">' + PAL.hairStyle.map(function (h) { return '<button class="btn small' + (o.hairStyle === h[0] ? ' on' : '') + '" data-act="draft" data-k="hairStyle" data-v="' + h[0] + '">' + h[1] + '</button>'; }).join('') + '</div>' +
+      '<h3>' + (o.hairStyle === 'scarf' ? 'Headscarf colour' : 'Hair colour') + '</h3>' + swatches('hair', PAL.hair.concat(o.hairStyle === 'scarf' ? ['#2BA79A', '#EF5D60', '#3C7DD9', '#FFF4D6'] : []), o.hair) +
+      '<h3>Eyes</h3>' + swatches('eyes', PAL.eyes, o.eyes) +
+      '<h3>Extras</h3><div class="seg">' + toggle('freckles', 'Freckles') + toggle('glasses', 'Glasses') + '</div>' +
+      '<h3>Tunic</h3>' + swatches('tunic', PAL.tunic, o.tunic) +
+      '<h3>Cloak</h3>' + swatches('cloak', PAL.cloak, o.cloak) +
+      '</div></div>';
+  }
+  function renderMirror() {
+    app.innerHTML = '<main class="screen create">' + topbar('home') + '<div class="panel"><h1>🪞 The magic mirror</h1><p>Change how your hero looks. It\'s free!</p>' + lookEditor(mirror) +
+      '<div class="row end"><button class="btn ghost" data-act="home">Cancel</button><button class="btn primary" data-act="mirrorSave">Save my look</button></div></div></main>';
+  }
   function swatches(key, list, current) {
     return '<div class="swatches" role="radiogroup">' + list.map(function (c) {
       return '<button class="swatch' + (c === current ? ' on' : '') + '" style="background:' + c + '" data-act="draft" data-k="' + key + '" data-v="' + c + '" role="radio" aria-checked="' + (c === current) + '" aria-label="' + key + ' colour"></button>';
@@ -144,12 +180,7 @@
         '<form id="nameForm" class="row"><input id="heroName" maxlength="16" value="' + esc(draft.name) + '" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type a name" required>' +
         '<button class="btn primary" type="submit">Next</button></form>';
     } else if (draft.step === 2) {
-      body = '<h1>Make your hero</h1><div class="create-grid"><div class="create-preview">' + ART.hero(draft) + '</div><div class="create-opts">' +
-        '<h3>Skin</h3>' + swatches('skin', PAL.skin, draft.skin) +
-        '<h3>Hair</h3><div class="seg">' + PAL.hairStyle.map(function (h) { return '<button class="btn small' + (draft.hairStyle === h[0] ? ' on' : '') + '" data-act="draft" data-k="hairStyle" data-v="' + h[0] + '">' + h[1] + '</button>'; }).join('') + '</div>' +
-        swatches('hair', PAL.hair, draft.hair) +
-        '<h3>Cloak</h3>' + swatches('cloak', PAL.cloak, draft.cloak) +
-        '</div></div><div class="row end"><button class="btn ghost" data-act="draftStep" data-v="1">Back</button><button class="btn primary" data-act="draftStep" data-v="3">Next</button></div>';
+      body = '<h1>Make your hero</h1>' + lookEditor(draft) + '<div class="row end"><button class="btn ghost" data-act="draftStep" data-v="1">Back</button><button class="btn primary" data-act="draftStep" data-v="3">Next</button></div>';
     } else {
       body = '<h1>A mysterious egg</h1><p class="lead">You find a dragon egg outside your door. Which one is yours?</p>' +
         '<div class="eggs">' + PAL.egg.map(function (c) { return '<button class="egg-pick' + (draft.egg === c ? ' on' : '') + '" data-act="draft" data-k="egg" data-v="' + c + '" aria-label="Egg">' + ART.dragon({ color: c, stage: 0 }) + '</button>'; }).join('') + '</div>' +
@@ -183,6 +214,9 @@
     var dueDaily = S.daily.last !== U.today();
     if (dueDaily && Math.random() < 0.5) return 'There\'s a daily quest waiting! It has a treasure chest at the end.';
     var open = CT.regions.filter(function (r) { return r.units.length && !S.lanterns[r.id]; });
+    var clearing = open.filter(function (r) { var m = masteredCount(r); return m > 0 && m < r.units.length; });
+    if (clearing.length && Math.random() < 0.35) { var cr = pick(clearing); return 'Look! The storm over ' + cr.name + ' is starting to clear. Keep going!'; }
+    if (!litCount() && Math.random() < 0.25) return 'Brrr, it\'s stormy out there. Every spell and skill you master pushes the clouds away!';
     if (!open.length) return 'All four lanterns shine! You\'re a true hero, ' + heroName() + '. Keep practising to earn more gold!';
     var r = open.indexOf(region('spell')) > -1 && Math.random() < 0.5 ? region('spell') : pick(open);
     var i = r.units.findIndex(function (id) { return !us(id).mastered; });
@@ -190,17 +224,25 @@
     return r.guardian + ' is waiting for you in ' + r.name + '!';
   }
   function renderMap() {
-    var regs = CT.regions.map(function (r) { return Object.assign({}, r, { lit: !!S.lanterns[r.id] }); });
+    var relight = S.pendingRelight;
+    var regs = CT.regions.map(function (r) { return Object.assign({}, r, { lit: !!S.lanterns[r.id], progress: r.units.length ? masteredCount(r) / r.units.length : 0, relighting: relight === r.id }); });
     var dueDaily = S.daily.last !== U.today();
     app.innerHTML = '<main class="screen map-screen">' + topbar() +
       '<div class="map-wrap">' + ART.map(regs) +
       '<div class="buddy map-buddy"><div class="bubble">' + nextStepTip() + '</div>' + ART.dragon(dragonData(), 'bob') + '</div></div>' +
       '<nav class="map-actions">' +
       '<button class="btn big primary' + (dueDaily ? ' sparkle' : '') + '" data-act="daily">✨ Daily quest</button>' +
+      '<button class="btn big" data-act="home">🏠 My house</button>' +
       '<button class="btn big" data-act="shop">🛍️ Shop</button>' +
       '<button class="btn big" data-act="treasures">🧰 Treasures</button>' +
       '</nav></main>';
-    app.querySelectorAll('.region').forEach(function (g) {
+    if (relight) {
+      var rr = region(relight); S.pendingRelight = null; save();
+      setTimeout(function () { A.sfx('lantern'); confetti(); }, 500);
+      app.querySelector('.map-wrap').insertAdjacentHTML('beforeend', '<div class="relight-banner" role="status">✨ The ' + rr.name + ' lantern is lit! The storm has cleared! ✨</div>');
+      say('The ' + rr.name + ' lantern is lit! The storm has cleared!');
+    }
+    app.querySelectorAll('.region, .village').forEach(function (g) {
       g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
     });
   }
@@ -335,7 +377,7 @@
       '<div class="q-prompt">' + (q.listen ? '' : speakBtn(q.say || (q.prompt + ' ' + U.stripTags(q.html)))) + '<h2>' + q.prompt + '</h2></div>' +
       listenBox + '<div class="q-visual">' + (q.html || '') + '</div>' +
       '<div class="q-answer">' + answer + '</div><div class="q-feedback" id="fb" aria-live="polite"></div></section>' +
-      (q.passage ? '<div id="buddyTalk" hidden></div>' : '') + '<aside class="buddy quiz-buddy"' + (q.passage ? ' hidden' : '') + '><div class="bubble" id="' + (q.passage ? 'buddyTalk2' : 'buddyTalk') + '">' + (Q.i === 0 ? 'Let\'s go, ' + heroName() + '!' : 'You can do it!') + '</div>' + ART.dragon(dragonData(), 'bob') + '</aside></div></main>';
+      (q.passage ? '<div id="buddyTalk" hidden></div>' : '') + '<aside class="buddy quiz-buddy"' + (q.passage ? ' hidden' : '') + '><div class="bubble" id="' + (q.passage ? 'buddyTalk2' : 'buddyTalk') + '">' + (Q.i === 0 ? 'Let\'s go, ' + heroName() + '!' : 'You can do it!') + '</div><div class="pair" id="pair">' + (q.passage ? '' : pairHTML('happy')) + '</div></aside></div></main>';
     Q.answered = false; Q.firstTry = true;
     var pb = app.querySelector('.passage-body');
     if (pb && Q.passageScroll && Q.passageScroll.id === q.passage.id) pb.scrollTop = Q.passageScroll.top;
@@ -369,7 +411,7 @@
       if (btn) btn.classList.add('right');
       var inp = document.getElementById('ans'); if (inp) { inp.classList.add('right'); inp.disabled = true; }
       fb.innerHTML = '<div class="fb good"><b>' + pick(spell ? SPELL_PRAISE : PRAISE) + '</b>' + (q.explain && !Q.firstTry ? '<p>' + q.explain + '</p>' : '') + '</div>' + nextBtn();
-      talk.textContent = pick(BUDDY_HAPPY);
+      talk.textContent = pick(BUDDY_HAPPY); setPair('cheer');
       floatReward('+' + gold + ' 🪙', btn || inp);
       save(); focusNext();
       return;
@@ -383,7 +425,7 @@
         if (wrongs.length > 1) { var w = pick(wrongs); w.disabled = true; w.classList.add('faded'); }
       } else { var i2 = document.getElementById('ans'); i2.classList.add('shake'); setTimeout(function () { i2.classList.remove('shake'); }, 500); i2.select(); }
       fb.innerHTML = '<div class="fb hint"><b>Not quite. Here\'s a clue:</b><p>' + q.hint + '</p></div>';
-      talk.textContent = 'Have another go!';
+      talk.textContent = 'Have another go!'; setPair('oops');
       return;
     }
     Q.answered = true;
@@ -393,7 +435,7 @@
     var inp2 = document.getElementById('ans'); if (inp2) inp2.disabled = true;
     var shown = q.fmt === 'frac' ? q.answer : esc(q.answer);
     fb.innerHTML = '<div class="fb calm"><b>The answer is ' + shown + '.</b><p>' + (q.explain || '') + '</p></div>' + nextBtn();
-    talk.textContent = pick(BUDDY_CALM);
+    talk.textContent = pick(BUDDY_CALM); setPair('oops');
     save(); focusNext();
   }
   function bumpUnit(q, ok) { if (!q.key) return; var s = us(q.key.unit); s.total++; if (ok) s.right++; }
@@ -414,8 +456,9 @@
       if (res.passed && !s.mastered) {
         s.mastered = true; s.tried = true; res.treasure = CT.units[Q.unitId].treasure; res.extraGold = 20;
         if (!S.dragon.hatched) moments.push('hatch');
+        if (Q.right === Q.qs.length) award('perfect-' + Q.unitId, res.stickers = res.stickers || []);
         var r = regionOf(Q.unitId); if (guardianOpen(r) && !S.lanterns[r.id]) moments.push('guardianReady');
-      } else if (res.passed) res.extraGold = 8;
+      } else if (res.passed) { res.extraGold = 8; if (Q.right === Q.qs.length) award('perfect-' + Q.unitId, res.stickers = res.stickers || []); }
     }
     if (Q.mode === 'stretch') {
       res.passed = Q.right >= C.stretchPassMark; res.need = C.stretchPassMark;
@@ -423,7 +466,7 @@
     }
     if (Q.mode === 'guardian') {
       res.passed = Q.right >= C.guardianPassMark; res.need = C.guardianPassMark;
-      if (res.passed && !S.lanterns[Q.regionId]) { S.lanterns[Q.regionId] = U.today(); res.extraGold = 60; moments.push('lantern'); }
+      if (res.passed && !S.lanterns[Q.regionId]) { S.lanterns[Q.regionId] = U.today(); S.pendingRelight = Q.regionId; res.extraGold = 60; moments.push('lantern'); }
       else if (res.passed) res.extraGold = 15;
     }
     if (Q.mode === 'daily') {
@@ -432,6 +475,8 @@
     S.gold += res.extraGold; res.gold += res.extraGold;
     var lvl0 = S.level; var bonusUps = addXP(res.passed ? 20 : 5); Q.ups += bonusUps;
     if (Q.ups > 0) moments.push('level');
+    res.stickers = (res.stickers || []).concat(checkStickers());
+    if (res.stickers.length) moments.push('sticker');
     var hadStage = res.hadStage = dragonStage();
     logSession({ mode: Q.mode, unit: Q.unitId || Q.regionId, right: Q.right, total: Q.qs.length });
     save();
@@ -455,7 +500,7 @@
       (res.mode === 'trial' && !res.passed ? '<button class="btn big primary" data-act="start" data-mode="try" data-id="' + Q.unitId + '">Practise again</button>' : '') +
       (res.mode === 'guardian' && !res.passed ? '<button class="btn big primary" data-act="guardian" data-id="' + Q.regionId + '">Try again</button>' : '') +
       '</div></section>' +
-      '<aside class="buddy results-buddy">' + ART.dragon(dragonData(), res.passed || res.mode !== 'trial' ? 'jump' : 'bob') + '</aside></main>';
+      '<aside class="buddy results-buddy"><div class="pair">' + pairHTML(res.passed || res.mode === 'try' || res.mode === 'daily' ? 'cheer' : 'happy') + '</div></aside></main>';
     if (cls === 'win' || res.chest) { A.sfx('level'); confetti(); }
     playMoments(res);
   }
@@ -467,7 +512,7 @@
       box.innerHTML = '<div class="moment level-up"><b>Level up!</b> You are now level ' + res.levelNow + '.' + (res.grew ? '<br>' + esc(dragonName()) + ' has grown wings! 🐉' : '') + '</div>';
       setTimeout(function () { playMoments(res); }, 1400);
     } else if (m === 'hatch') {
-      S.dragon.hatched = true; save(); A.sfx('hatch');
+      S.dragon.hatched = true; checkStickers(); save(); A.sfx('hatch');
       box.innerHTML = '<div class="moment hatch"><div class="hatch-art">' + ART.dragon(dragonData(), 'pop') + '</div><b>Your egg hatched!</b><p>What will you call your dragon?</p>' +
         '<form id="dragonForm" class="row center"><input id="dragonName" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Dragon\'s name" required><button class="btn primary" type="submit">Name my dragon</button></form></div>';
       document.querySelector('.results-buddy').innerHTML = '';
@@ -481,7 +526,12 @@
     } else if (m === 'lantern') {
       A.sfx('lantern'); confetti();
       var r = region(Q.regionId);
-      box.innerHTML = '<div class="moment lantern-moment"><svg viewBox="-60 -60 120 120" class="big-lantern">' + ART.lantern(r.lanternColor, true, 0, 0, 1.5) + '</svg><b>The ' + r.name + ' lantern shines again!</b><p>' + r.guardian + ' bows to you, ' + heroName() + '.</p></div>';
+      box.innerHTML = '<div class="moment lantern-moment"><svg viewBox="-60 -60 120 120" class="big-lantern">' + ART.lantern(r.lanternColor, true, 0, 0, 1.5) + '</svg><b>The ' + r.name + ' lantern shines again!</b><p>' + r.guardian + ' bows to you, ' + heroName() + '. ' + esc(dragonName()) + ' has gained a new power! Go back to the map to see the storm clear.</p></div>';
+      setTimeout(function () { playMoments(res); }, 1600);
+    } else if (m === 'sticker') {
+      A.sfx('coin');
+      box.insertAdjacentHTML('beforeend', '<div class="moment sticker-moment"><b>New sticker' + (res.stickers.length > 1 ? 's' : '') + '!</b><div class="sticker-row">' + res.stickers.map(function (st) { return '<span class="sticker got"><span>' + st.emoji + '</span><small>' + st.name + '</small></span>'; }).join('') + '</div></div>');
+      playMoments(res);
     } else if (m === 'guardianReady') {
       box.insertAdjacentHTML('beforeend', '<div class="moment">Every ' + regionOf(Q.unitId).words.unit + ' is mastered! ' + regionOf(Q.unitId).guardian + ' is waiting for you.</div>');
       playMoments(res);
@@ -500,29 +550,81 @@
 
   /* ================= Shop ================= */
   function renderShop() {
-    var items = SHOP.map(function (it) {
-      var owned = S.owned.indexOf(it.id) > -1;
-      var on = (it.kind === 'hat' && S.equip.hat === it.val) || (it.kind === 'dacc' && S.equip.dacc.indexOf(it.val) > -1) || (it.kind === 'cloak' && S.hero.cloak === it.val);
-      var preview = it.kind === 'dacc' ? ART.dragon({ color: S.dragon.color, stage: Math.max(1, dragonStage()), acc: [it.val] }) : ART.hero(Object.assign({}, S.hero, it.kind === 'hat' ? { hat: it.val } : { cloak: it.val, hat: null }));
-      var btn = owned ? '<button class="btn small' + (on ? ' on' : '') + '" data-act="equip" data-id="' + it.id + '">' + (on ? 'Wearing ✓' : 'Wear') + '</button>'
-        : '<button class="btn small primary" data-act="buy" data-id="' + it.id + '"' + (S.gold < it.price ? ' disabled' : '') + '>🪙 ' + it.price + '</button>';
-      return '<li class="shop-item"><div class="shop-art">' + preview + '</div><span>' + it.name + '</span>' + btn + '</li>';
+    var tab = view.tab || 'hero';
+    var groups = window.LQ_SHOP[tab].map(function (g) {
+      return '<h2 class="shop-group">' + g.group + '</h2><ul class="shop-grid">' + g.items.map(function (it) {
+        var owned = S.owned.indexOf(it.id) > -1, e = S.equip;
+        var on = (it.kind === 'hat' && e.hat === it.val) || (it.kind === 'held' && e.held === it.val) || (it.kind === 'pattern' && e.pattern === it.val) ||
+          (it.kind === 'cloak' && e.cloak === it.val) || (it.kind === 'dacc' && e.dacc.indexOf(it.val) > -1) || (it.kind === 'dskin' && e.dskin === it.val);
+        var preview;
+        if (it.kind === 'dacc' || it.kind === 'dskin') preview = ART.dragon({ color: S.dragon.color, stage: Math.max(1, dragonStage()), acc: it.kind === 'dacc' ? [it.val] : [], skin: it.kind === 'dskin' ? it.val : null, traits: [] });
+        else { var o = {}; o[it.kind] = it.val; if (it.kind !== 'hat') o.hat = null; preview = ART.hero(Object.assign({}, S.hero, { held: null, pattern: null }, o)); }
+        var btn = owned ? '<button class="btn small' + (on ? ' on' : '') + '" data-act="equip" data-id="' + it.id + '">' + (on ? 'Wearing ✓' : 'Wear') + '</button>'
+          : '<button class="btn small primary" data-act="buy" data-id="' + it.id + '"' + (S.gold < it.price ? ' disabled' : '') + '>🪙 ' + it.price + '</button>';
+        return '<li class="shop-item' + (owned ? ' owned' : '') + '"><div class="shop-art">' + preview + '</div><span>' + it.name + '</span>' + btn + '</li>';
+      }).join('') + '</ul>';
     }).join('');
     app.innerHTML = '<main class="screen shop-screen">' + topbar('map') +
-      '<section class="panel"><div class="shop-head"><div class="shop-hero">' + ART.hero(heroLook()) + ART.dragon(dragonData()) + '</div><div><h1>Pip\'s Trading Post</h1><p>Spend your gold on gear for you and ' + esc(dragonName()) + '. Earn gold by answering questions.</p></div></div>' +
-      (S.dragon.hatched ? '' : '<p class="small">Dragon gear will fit once your egg hatches, but you can buy it now.</p>') +
-      '<ul class="shop-grid">' + items + '</ul></section></main>';
+      '<section class="panel"><div class="shop-head"><div class="shop-hero">' + ART.hero(heroLook()) + ART.dragon(dragonData()) + '</div><div><h1>Pip\'s Trading Post</h1><p>Spend your gold on gear for you and ' + esc(dragonName()) + '. Tap "Wear" to put things on or take them off.</p></div></div>' +
+      '<div class="tabs"><button class="btn' + (tab === 'hero' ? ' on' : '') + '" data-act="shopTab" data-tab="hero">🧝 For me</button><button class="btn' + (tab === 'dragon' ? ' on' : '') + '" data-act="shopTab" data-tab="dragon">🐉 For ' + esc(dragonName()) + '</button><button class="btn" data-act="home">🏠 Decorate my house</button></div>' +
+      (tab === 'dragon' && !S.dragon.hatched ? '<p class="small">Dragon gear will fit once your egg hatches, but you can buy it now.</p>' : '') +
+      groups + '</section></main>';
   }
   function buy(id) {
     var it = SHOP.find(function (x) { return x.id === id; }); if (!it || S.gold < it.price || S.owned.indexOf(id) > -1) return;
-    S.gold -= it.price; S.owned.push(id); equip(id, true); A.sfx('coin'); toast('You bought: ' + it.name); save(); renderShop();
+    S.gold -= it.price; S.owned.push(id); equip(id, true); A.sfx('coin'); save(); renderShop(); toast('You bought: ' + it.name);
+    stickerToasts(checkStickers()); save();
   }
   function equip(id, quiet) {
     var it = SHOP.find(function (x) { return x.id === id; }); if (!it) return;
-    if (it.kind === 'hat') S.equip.hat = S.equip.hat === it.val ? null : it.val;
-    if (it.kind === 'dacc') { var i = S.equip.dacc.indexOf(it.val); if (i > -1) S.equip.dacc.splice(i, 1); else S.equip.dacc.push(it.val); }
-    if (it.kind === 'cloak') { if (!S.hero.baseCloak) S.hero.baseCloak = S.hero.cloak; S.hero.cloak = S.hero.cloak === it.val ? S.hero.baseCloak : it.val; }
-    save(); if (!quiet) renderShop();
+    var e = S.equip;
+    if (it.kind === 'hat') e.hat = e.hat === it.val ? null : it.val;
+    if (it.kind === 'held') e.held = e.held === it.val ? null : it.val;
+    if (it.kind === 'pattern') e.pattern = e.pattern === it.val ? null : it.val;
+    if (it.kind === 'cloak') e.cloak = e.cloak === it.val ? null : it.val;
+    if (it.kind === 'dskin') e.dskin = e.dskin === it.val ? null : it.val;
+    if (it.kind === 'dacc') { var i = e.dacc.indexOf(it.val); if (i > -1) e.dacc.splice(i, 1); else e.dacc.push(it.val); }
+    save(); if (!quiet) { var y = window.scrollY; renderShop(); window.scrollTo(0, y); }
+  }
+
+  /* ================= House ================= */
+  function homeData(decorate) {
+    return {
+      items: S.home, decorate: decorate, lit: litCount(), heroName: S.hero.name,
+      heroSvg: ART.hero(heroLook(), '', 'happy'), dragonSvg: ART.dragon(dragonData()), dragonPortrait: ART.dragon(Object.assign(dragonData(), { acc: [] })),
+      treasures: Object.keys(CT.units).filter(function (id) { return us(id).mastered; }).map(function (id) { return CT.units[id].treasure.emoji; }),
+      blanket: S.hero.cloak
+    };
+  }
+  function renderHome() {
+    var filled = HOME.filter(function (sl) { return S.home[sl.slot]; }).length;
+    app.innerHTML = '<main class="screen home-screen">' + topbar('map') +
+      '<section class="panel home-panel"><div class="home-head"><div><h1>Your house in Hearthvale</h1><p>Tap a <b>+</b> or anything in the room to decorate it.</p></div>' +
+      '<div class="row wrap"><button class="btn" data-act="mirror">🪞 Change my look</button><button class="btn" data-act="shop">🛍️ Shop</button></div></div>' +
+      '<div class="home-wrap">' + ART.home(homeData(true)) + '</div>' +
+      '<div class="slot-row">' + HOME.map(function (sl) { return '<button class="btn small' + (S.home[sl.slot] ? ' on' : '') + '" data-act="slot" data-slot="' + sl.slot + '">' + sl.name + '</button>'; }).join('') + '</div>' +
+      '<p class="small center">' + filled + ' of ' + HOME.length + ' spots decorated</p></section></main>';
+    app.querySelectorAll('.hotspot').forEach(function (h) { h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSlot(h.getAttribute('data-slot')); } }); });
+  }
+  function openSlot(slot) {
+    var sl = HOME.find(function (x) { return x.slot === slot; }); if (!sl) return;
+    var H = homeData(false), cur = S.home[slot];
+    var list = sl.items.map(function (it) {
+      var owned = S.homeOwned.indexOf(it.id) > -1, using = cur === it.id;
+      var btn = using ? '<button class="btn small on" disabled>In your house ✓</button>'
+        : owned ? '<button class="btn small" data-act="homeUse" data-id="' + it.id + '">Put it here</button>'
+          : '<button class="btn small primary" data-act="homeBuy" data-id="' + it.id + '"' + (S.gold < it.price ? ' disabled' : '') + '>🪙 ' + it.price + '</button>';
+      return '<li class="home-opt' + (using ? ' using' : '') + '">' + ART.homePreview(slot, it.id, H) + '<span>' + it.name + '</span>' + btn + '</li>';
+    }).join('');
+    var canRemove = cur && slot !== 'wall' && slot !== 'bed';
+    modal('<h2>' + sl.name + '</h2><p class="small">You have 🪙 ' + S.gold + '</p><ul class="home-opts">' + list + '</ul><div class="row center">' +
+      (canRemove ? '<button class="btn small ghost" data-act="homeRemove" data-slot="' + slot + '">Take it away</button>' : '') + '<button class="btn small" data-act="close">Done</button></div>', 'wide');
+  }
+  function homeBuy(id) {
+    var f = homeItem(id); if (!f || S.gold < f.item.price || S.homeOwned.indexOf(id) > -1) return;
+    S.gold -= f.item.price; S.homeOwned.push(id); S.home[f.slot.slot] = id; A.sfx('coin'); save();
+    closeModal(); renderHome(); toast('You bought: ' + f.item.name);
+    stickerToasts(checkStickers()); save();
   }
 
   /* ================= Treasures ================= */
@@ -530,7 +632,7 @@
     var html = CT.regions.filter(function (r) { return r.units.length; }).map(function (r) {
       return '<section class="treasure-region" style="--region:' + r.color + '"><h2>' + r.name + '</h2><ul class="treasure-grid">' + r.units.map(function (id) {
         var u = CT.units[id], got = us(id).mastered;
-        return '<li class="treasure' + (got ? ' got' : '') + '"><span class="t-emoji">' + (got ? u.treasure.emoji : '❔') + '</span><span>' + (got ? u.treasure.name : 'Not found yet') + '</span>' + (got && us(id).stretch ? '<span class="t-medal">🏅</span>' : '') + '</li>';
+        return '<li class="treasure' + (got ? ' got' : '') + '"><span class="t-emoji">' + (got ? u.treasure.emoji : '❔') + '</span><span>' + (got ? u.treasure.name : 'Not found yet') + '</span>' + (got && us(id).stretch ? '<span class="t-medal">🏅</span>' : '') + (S.stickers['perfect-' + id] ? '<span class="t-perfect" title="Perfect score">💯</span>' : '') + '</li>';
       }).join('') + '</ul></section>';
     }).join('');
     var lanterns = '<div class="lantern-row">' + CT.regions.map(function (r) {
@@ -538,7 +640,13 @@
     }).join('') + '</div>';
     var pieces = S.writing || [], stars = pieces.reduce(function (a, w) { return a + (w.stars || 0); }, 0);
     var writing = '<section class="treasure-region" style="--region:#D9668B"><h2>Writing Studio</h2><p>' + (pieces.length ? '✍️ ' + pieces.length + ' piece' + (pieces.length > 1 ? 's' : '') + ' written, ⭐ ' + stars + ' stars from your grown-up' : 'Visit the Writing Studio in Inkwell Tower to start writing.') + '</p></section>';
-    app.innerHTML = '<main class="screen treasures-screen">' + topbar('map') + '<section class="panel"><h1>Treasure chest</h1>' + lanterns + html + writing + '</section></main>';
+    var mile = STICKERS.filter(function (st) { return !st.perfect; }), got = mile.filter(function (st) { return S.stickers[st.id]; }).length;
+    var perfects = STICKERS.filter(function (st) { return st.perfect && S.stickers[st.id]; }).length;
+    var book = '<section class="treasure-region" style="--region:#FFC145"><h2>Sticker book (' + got + ' of ' + mile.length + ')</h2><p class="small">Perfect scores so far: 💯 ' + perfects + '. Get every question right in a trial to add a 💯 to that treasure.</p><ul class="sticker-grid">' + mile.map(function (st) {
+      var has = !!S.stickers[st.id];
+      return '<li class="sticker' + (has ? ' got' : '') + '" title="' + esc(st.hint) + '"><span>' + (has ? st.emoji : '?') + '</span><small>' + (has ? st.name : st.hint) + '</small></li>';
+    }).join('') + '</ul></section>';
+    app.innerHTML = '<main class="screen treasures-screen">' + topbar('map') + '<section class="panel"><h1>Treasure chest</h1>' + lanterns + book + html + writing + '</section></main>';
   }
 
   /* ================= Parent corner ================= */
@@ -597,6 +705,7 @@
       '<h2>Move progress to another device</h2><p class="small">Progress is saved in this browser only. To continue on the laptop or tablet, copy this code there and load it.</p>' +
       '<textarea id="saveCode" readonly rows="3"></textarea><div class="row"><button class="btn small" data-act="copySave">Copy save code</button></div>' +
       '<textarea id="loadCode" rows="3" placeholder="Paste a save code here"></textarea><div class="row"><button class="btn small" data-act="loadSave">Load save code</button></div>' +
+      '<h2>Bonus gold</h2><p class="small">Reward real-world effort, like reading a book together or practising spelling on paper.</p><div class="row wrap"><button class="btn small" data-act="giftGold" data-n="20">+20 gold</button><button class="btn small" data-act="giftGold" data-n="50">+50 gold</button><button class="btn small" data-act="giftGold" data-n="100">+100 gold</button></div>' +
       '<h2>Other</h2><div class="row wrap"><button class="btn small" data-act="changePin">Change PIN</button><button class="btn small" data-act="lockSite">Lock site on this device</button><button class="btn small danger" data-act="reset">Reset all progress</button></div>' +
       '</section></main>';
     document.getElementById('saveCode').value = exportCode();
@@ -672,10 +781,22 @@
 
   /* ================= Actions ================= */
   var ACT = {
-    draft: function (el) { var k = el.dataset.k, v = el.dataset.v; draft[k] = v; renderCreate(); },
+    draft: function (el) {
+      var k = el.dataset.k, v = el.dataset.v; if (v === 'true') v = true; else if (v === 'false') v = false;
+      if (view.name === 'mirror' && mirror) { mirror[k] = v; renderMirror(); } else { draft[k] = v; renderCreate(); }
+    },
+    mirrorSave: function () { ['skin', 'hair', 'hairStyle', 'eyes', 'freckles', 'glasses', 'tunic', 'cloak'].forEach(function (k) { S.hero[k] = mirror[k]; }); save(); toast('Looking great!'); go('home'); },
+    home: function () { go('home'); },
+    mirror: function () { mirror = Object.assign({}, S.hero); go('mirror'); },
+    slot: function (el) { openSlot(el.getAttribute('data-slot')); },
+    homeBuy: function (el) { homeBuy(el.dataset.id); },
+    homeUse: function (el) { var f = homeItem(el.dataset.id); if (!f) return; S.home[f.slot.slot] = f.item.id; save(); closeModal(); renderHome(); stickerToasts(checkStickers()); save(); },
+    homeRemove: function (el) { S.home[el.dataset.slot] = null; save(); closeModal(); renderHome(); },
+    shopTab: function (el) { go('shop', { tab: el.dataset.tab }); },
+    giftGold: function (el) { var n = +el.dataset.n; S.gold += n; save(); toast('+' + n + ' gold for her'); renderParent(); },
     draftStep: function (el) { draft.step = +el.dataset.v; renderCreate(); },
     createDone: function () {
-      S.hero = { name: draft.name, skin: draft.skin, hair: draft.hair, hairStyle: draft.hairStyle, cloak: draft.cloak };
+      S.hero = { name: draft.name, skin: draft.skin, hair: draft.hair, hairStyle: draft.hairStyle, cloak: draft.cloak, eyes: draft.eyes, tunic: draft.tunic, freckles: draft.freckles, glasses: draft.glasses };
       S.dragon = { color: draft.egg, hatched: false, name: '' }; save(); introPage = 0; render();
     },
     introNext: function () { introPage++; renderIntro(); },
@@ -733,13 +854,13 @@
       var gold = 10 + ticks * 2;
       S.writing.push({ id: d.id, kind: d.kind, title: p.title, date: U.today(), ticks: ticks, total: n, stars: 0, plan: d.plan.filter(Boolean).slice(0, 5) });
       S.gold += gold; var ups = addXP(30); logSession({ mode: 'writing', unit: d.id, right: ticks, total: n }); save();
-      A.sfx('level'); confetti(); var kind = d.kind; wDraft = null; view.tab = kind;
+      A.sfx('level'); confetti(); var kind = d.kind; wDraft = null; view.tab = kind; stickerToasts(checkStickers()); save();
       modal('<div class="guardian-intro"><span class="g-icon">🪶</span><h2>Wonderful writing!</h2><p>You earned <b>🪙 ' + gold + '</b> gold' + (ups ? ' and reached <b>level ' + S.level + '</b>' : '') + '.</p><p>Now show your writing to a grown-up. They can give you up to 3 stars, and each star is worth more gold!</p><button class="btn primary" data-act="studio">Back to the studio</button></div>');
     },
     star: function (el) {
       var w = S.writing[+el.dataset.i], n = +el.dataset.n; if (!w) return;
       var gain = Math.max(0, n - (w.stars || 0)) * 5; w.stars = n; S.gold += gain; save();
-      renderParent(); if (gain) toast('+' + gain + ' gold for her');
+      checkStickers(); save(); renderParent(); if (gain) toast('+' + gain + ' gold for her');
     },
     buy: function (el) { buy(el.dataset.id); },
     equip: function (el) { equip(el.dataset.id); },

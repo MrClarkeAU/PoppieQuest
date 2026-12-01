@@ -14,99 +14,7 @@
   ART.shade = shade;
   ART.INK = INK;
 
-  /* ---------- Hero ---------- */
-  var HATS = {
-    wizard: '<path d="M33 35 L63 -14 L87 35 Z" fill="#4B3F9E" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/>' +
-      '<ellipse cx="60" cy="34" rx="35" ry="7" fill="#4B3F9E" stroke="' + INK + '" stroke-width="3"/>' +
-      '<path d="M62 6 l2.6 5.2 5.7 .8 -4.1 4 1 5.7 -5.2 -2.7 -5.2 2.7 1 -5.7 -4.1 -4 5.7 -.8z" fill="#FFC145"/>',
-    crown: '<path d="M37 30 L39 6 L50 19 L60 2 L70 19 L81 6 L83 30 Z" fill="#FFC145" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/>' +
-      '<circle cx="60" cy="21" r="3.6" fill="#EF5D60"/><circle cx="45" cy="24" r="2.6" fill="#2BA79A"/><circle cx="75" cy="24" r="2.6" fill="#2BA79A"/>',
-    flowers: [[36, 34, '#FF8FB1'], [46, 25, '#FFD25A'], [60, 21, '#FF8FB1'], [74, 25, '#9BD7FF'], [84, 34, '#FFD25A']].map(function (f) {
-      return '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="7" fill="' + f[2] + '" stroke="' + INK + '" stroke-width="2.5"/><circle cx="' + f[0] + '" cy="' + f[1] + '" r="2.4" fill="#fff"/>';
-    }).join(''),
-    helmet: '<path d="M31 47 Q31 12 60 12 Q89 12 89 47 L82 47 Q82 22 60 22 Q38 22 38 47 Z" fill="#B8C4D6" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M60 12 L60 -2" stroke="' + INK + '" stroke-width="3"/><path d="M60 -3 Q78 -2 72 12 Q66 4 60 6 Z" fill="#EF5D60" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>',
-    star: '<path d="M84 22 l3.4 6.8 7.5 1.1 -5.4 5.3 1.3 7.5 -6.8 -3.6 -6.8 3.6 1.3 -7.5 -5.4 -5.3 7.5 -1.1z" fill="#FFC145" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>',
-    bandana: '<path d="M32 40 Q60 22 88 40 L88 46 Q60 32 32 46 Z" fill="#EF5D60" stroke="' + INK + '" stroke-width="3" stroke-linejoin="round"/><path d="M86 42 L100 36 L98 48 Z" fill="#EF5D60" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>'
-  };
-
-  ART.hero = function (look, cls) {
-    var L = Object.assign({ skin: '#F2C9A0', hair: '#5A3825', hairStyle: 'short', cloak: '#7B5CD6', hat: null }, look || {});
-    var s = INK, sw = 3, back = '', front;
-    if (L.hairStyle === 'long') back = '<path d="M31 52 Q27 18 60 18 Q93 18 89 52 L93 94 Q84 100 76 91 L78 60 L42 60 L44 91 Q36 100 27 94 Z" fill="' + L.hair + '" stroke="' + s + '" stroke-width="' + sw + '" stroke-linejoin="round"/>';
-    if (L.hairStyle === 'bun') back = '<circle cx="60" cy="17" r="12" fill="' + L.hair + '" stroke="' + s + '" stroke-width="' + sw + '"/>';
-    if (L.hairStyle === 'curly') back = [[37, 34], [48, 23], [62, 19], [76, 23], [85, 34], [31, 50], [89, 50], [33, 64], [87, 64]].map(function (p) {
-      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="11" fill="' + L.hair + '" stroke="' + s + '" stroke-width="' + sw + '"/>';
-    }).join('');
-    front = L.hairStyle === 'curly'
-      ? [[41, 31], [53, 25], [67, 25], [79, 31]].map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="9.5" fill="' + L.hair + '"/>'; }).join('')
-      : '<path d="M33 49 Q33 21 60 21 Q87 21 87 49 Q80 37 67 35 Q62 41 52 38 Q40 38 33 49 Z" fill="' + L.hair + '" stroke="' + s + '" stroke-width="' + sw + '" stroke-linejoin="round"/>';
-    return '<svg class="hero-svg ' + (cls || '') + '" viewBox="0 -18 120 158" aria-hidden="true">' +
-      '<path d="M28 72 Q60 62 92 72 L104 134 Q60 142 16 134 Z" fill="' + L.cloak + '" stroke="' + s + '" stroke-width="' + sw + '" stroke-linejoin="round"/>' +
-      '<path d="M44 74 L76 74 L82 124 L38 124 Z" fill="#F6E7C8" stroke="' + s + '" stroke-width="' + sw + '" stroke-linejoin="round"/>' +
-      '<rect x="39" y="100" width="42" height="7" fill="#8A5A3B" stroke="' + s + '" stroke-width="2.5"/>' +
-      '<rect x="56" y="99" width="8" height="9" rx="1" fill="#FFC145" stroke="' + s + '" stroke-width="2"/>' +
-      '<rect x="43" y="122" width="14" height="14" rx="5" fill="#5B3A29" stroke="' + s + '" stroke-width="' + sw + '"/>' +
-      '<rect x="63" y="122" width="14" height="14" rx="5" fill="#5B3A29" stroke="' + s + '" stroke-width="' + sw + '"/>' +
-      back +
-      '<circle cx="37" cy="104" r="7" fill="' + L.skin + '" stroke="' + s + '" stroke-width="' + sw + '"/>' +
-      '<circle cx="83" cy="104" r="7" fill="' + L.skin + '" stroke="' + s + '" stroke-width="' + sw + '"/>' +
-      '<circle cx="60" cy="73" r="5" fill="#FFC145" stroke="' + s + '" stroke-width="2.5"/>' +
-      '<circle cx="60" cy="48" r="27" fill="' + L.skin + '" stroke="' + s + '" stroke-width="' + sw + '"/>' +
-      front +
-      '<ellipse cx="50" cy="52" rx="3.6" ry="4.6" fill="' + s + '"/><ellipse cx="70" cy="52" rx="3.6" ry="4.6" fill="' + s + '"/>' +
-      '<circle cx="51.3" cy="50.4" r="1.3" fill="#fff"/><circle cx="71.3" cy="50.4" r="1.3" fill="#fff"/>' +
-      '<circle cx="44" cy="60" r="4" fill="#FF7D95" opacity=".45"/><circle cx="76" cy="60" r="4" fill="#FF7D95" opacity=".45"/>' +
-      '<path d="M54 61 Q60 67 66 61" stroke="' + s + '" stroke-width="2.6" fill="none" stroke-linecap="round"/>' +
-      (L.hat && HATS[L.hat] ? HATS[L.hat] : '') +
-      '</svg>';
-  };
-
-  /* ---------- Dragon companion ---------- */
-  function dragonAcc(acc, stage) {
-    var out = '';
-    if (acc.indexOf('scarf') > -1) out += '<path d="M39 61 Q60 71 81 61 L81 69 Q60 79 39 69 Z" fill="#EF5D60" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/><path d="M70 70 L77 88 L66 85 Z" fill="#EF5D60" stroke="' + INK + '" stroke-width="2.5" stroke-linejoin="round"/>';
-    if (acc.indexOf('glasses') > -1) out += '<circle cx="51" cy="42" r="8.5" fill="none" stroke="' + INK + '" stroke-width="2.5"/><circle cx="69" cy="42" r="8.5" fill="none" stroke="' + INK + '" stroke-width="2.5"/><path d="M59.5 42 L60.5 42" stroke="' + INK + '" stroke-width="2.5"/>';
-    if (acc.indexOf('bow') > -1) out += '<path d="M74 26 L64 18 L64 32 Z M74 26 L84 18 L84 32 Z" fill="#FF8FB1" stroke="' + INK + '" stroke-width="2.2" stroke-linejoin="round"/><circle cx="74" cy="25" r="3.4" fill="#FF8FB1" stroke="' + INK + '" stroke-width="2"/>';
-    if (acc.indexOf('crown') > -1) out += '<path d="M51 26 L52 14 L56 20 L60 11 L64 20 L68 14 L69 26 Z" fill="#FFC145" stroke="' + INK + '" stroke-width="2.4" stroke-linejoin="round"/>';
-    if (acc.indexOf('flower') > -1) out += '<circle cx="45" cy="28" r="5.5" fill="#FFD25A" stroke="' + INK + '" stroke-width="2"/><circle cx="45" cy="28" r="2" fill="#fff"/>';
-    return out;
-  }
-  ART.dragon = function (d, cls) {
-    d = d || {};
-    var c = d.color || '#4FB3A9', dark = shade(c, -0.22), light = shade(c, 0.5), s = INK;
-    var stage = d.stage || 0, acc = d.acc || [];
-    var body;
-    if (stage === 0) {
-      body = '<g class="egg">' +
-        '<ellipse cx="60" cy="68" rx="31" ry="39" fill="' + light + '" stroke="' + s + '" stroke-width="3"/>' +
-        '<circle cx="47" cy="54" r="6" fill="' + c + '"/><circle cx="72" cy="72" r="8" fill="' + c + '"/><circle cx="54" cy="88" r="5" fill="' + c + '"/><circle cx="70" cy="46" r="4" fill="' + c + '"/>' +
-        '<path d="M42 40 Q46 34 52 32" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g>';
-    } else {
-      var big = stage >= 2;
-      var wing = big
-        ? '<path d="M40 66 Q4 26 8 76 Q20 70 24 84 Q30 74 42 80 Z" fill="' + dark + '" stroke="' + s + '" stroke-width="3" stroke-linejoin="round"/>'
-        : '<path d="M38 70 Q18 54 22 80 Q30 82 40 80 Z" fill="' + dark + '" stroke="' + s + '" stroke-width="3" stroke-linejoin="round"/>';
-      var tail = big
-        ? '<path d="M82 96 Q112 102 108 76" fill="none" stroke="' + s + '" stroke-width="13" stroke-linecap="round"/><path d="M82 96 Q112 102 108 76" fill="none" stroke="' + c + '" stroke-width="7" stroke-linecap="round"/><path d="M108 76 L100 66 L116 68 Z" fill="' + dark + '" stroke="' + s + '" stroke-width="2.5" stroke-linejoin="round"/>'
-        : '<path d="M82 92 Q104 96 100 78" fill="none" stroke="' + s + '" stroke-width="12" stroke-linecap="round"/><path d="M82 92 Q104 96 100 78" fill="none" stroke="' + c + '" stroke-width="6" stroke-linecap="round"/>';
-      body = tail + wing + '<g transform="translate(120 0) scale(-1 1)">' + wing + '</g>' +
-        (big ? '<ellipse cx="48" cy="106" rx="8" ry="5" fill="' + dark + '" stroke="' + s + '" stroke-width="2.5"/><ellipse cx="72" cy="106" rx="8" ry="5" fill="' + dark + '" stroke="' + s + '" stroke-width="2.5"/>' : '') +
-        '<ellipse cx="60" cy="' + (big ? 84 : 82) + '" rx="' + (big ? 28 : 26) + '" ry="' + (big ? 25 : 22) + '" fill="' + c + '" stroke="' + s + '" stroke-width="3"/>' +
-        '<ellipse cx="60" cy="' + (big ? 90 : 88) + '" rx="15" ry="13" fill="' + light + '"/>' +
-        '<path d="M45 33 L40 15 L54 28 Z" fill="#FFE3A3" stroke="' + s + '" stroke-width="2.5" stroke-linejoin="round"/>' +
-        '<path d="M75 33 L80 15 L66 28 Z" fill="#FFE3A3" stroke="' + s + '" stroke-width="2.5" stroke-linejoin="round"/>' +
-        '<ellipse cx="60" cy="45" rx="25" ry="21" fill="' + c + '" stroke="' + s + '" stroke-width="3"/>' +
-        '<circle cx="51" cy="42" r="6.2" fill="#fff" stroke="' + s + '" stroke-width="2"/><circle cx="52" cy="43" r="3.6" fill="' + s + '"/><circle cx="53.2" cy="41.6" r="1.2" fill="#fff"/>' +
-        '<circle cx="69" cy="42" r="6.2" fill="#fff" stroke="' + s + '" stroke-width="2"/><circle cx="68" cy="43" r="3.6" fill="' + s + '"/><circle cx="69.2" cy="41.6" r="1.2" fill="#fff"/>' +
-        '<circle cx="56" cy="53" r="1.6" fill="' + s + '"/><circle cx="64" cy="53" r="1.6" fill="' + s + '"/>' +
-        '<path d="M53 57 Q60 62 67 57" stroke="' + s + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
-        '<circle cx="43" cy="51" r="3.5" fill="#FF7D95" opacity=".4"/><circle cx="77" cy="51" r="3.5" fill="#FF7D95" opacity=".4"/>' +
-        (stage === 1 ? '<path d="M28 98 L36 89 L44 98 L52 89 L60 98 L68 89 L76 98 L84 89 L92 98 Q93 117 60 117 Q27 117 28 98 Z" fill="#FFF3D6" stroke="' + s + '" stroke-width="3" stroke-linejoin="round"/>' : '') +
-        dragonAcc(acc, stage);
-    }
-    return '<svg class="dragon-svg ' + (cls || '') + '" viewBox="0 0 120 120" aria-hidden="true">' + body + '</svg>';
-  };
+  /* Hero and dragon art live in art-characters.js */
 
   /* ---------- Lantern icon ---------- */
   ART.lantern = function (color, lit, x, y, scale) {
@@ -182,22 +90,61 @@
     var paths = '<g fill="none" stroke="#FFF1C9" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 15">' +
       '<path d="M470 320 Q400 270 360 250"/><path d="M530 315 Q600 270 660 250"/><path d="M470 360 Q400 420 360 440"/><path d="M530 360 Q600 420 660 440"/></g>';
 
-    function regionGroup(id, art, lx, ly, lw, lantX, lantY) {
-      var r = byId[id];
-      return '<g class="region' + (r.comingSoon ? ' soon' : '') + '" data-act="region" data-id="' + id + '" role="button" tabindex="0" aria-label="' + r.name + (r.comingSoon ? ' (opens soon)' : '') + '">' +
-        art + ART.lantern(r.lanternColor, r.lit, lantX, lantY, 1) + label(lx, ly, r.name, lw) + lock(lx, ly, r) + '</g>';
+    function mix(a, b2, t) {
+      var pa = [1, 3, 5].map(function (i) { return parseInt(a.substr(i, 2), 16); }), pb = [1, 3, 5].map(function (i) { return parseInt(b2.substr(i, 2), 16); });
+      return '#' + pa.map(function (v, i) { return Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0'); }).join('');
     }
+    function cloud(x, y, sc, fill) {
+      return '<g transform="translate(' + x + ' ' + y + ') scale(' + sc + ')"><circle cx="-26" cy="6" r="18" fill="' + fill + '"/><circle cx="0" cy="-4" r="24" fill="' + fill + '"/><circle cx="26" cy="6" r="18" fill="' + fill + '"/><rect x="-44" y="6" width="88" height="18" rx="9" fill="' + fill + '"/></g>';
+    }
+    function sparkles(cx, cy) {
+      var pts = [[-120, -40], [110, -60], [-60, 50], [90, 40], [10, -80], [-140, 20]], out = '<ellipse cx="' + cx + '" cy="' + cy + '" rx="168" ry="94" fill="#FFE38A" opacity=".14"/>';
+      pts.forEach(function (p, i) { out += '<g class="twinkle" style="animation-delay:' + (i * 0.4) + 's">' + (ART.star ? ART.star(cx + p[0], cy + p[1], 6, '#FFF4C2') : '') + '</g>'; });
+      return out;
+    }
+    function weather(r, cx, cy, seed) {
+      var b = r.lit && !r.relighting ? 1 : r.relighting ? 0.75 : 0.75 * (r.progress || 0);
+      var out = { filter: '', over: '', glow: '' };
+      if (r.lit) out.glow = sparkles(cx, cy);
+      if (b >= 1) return out;
+      if (!r.relighting) out.filter = 'url(#sat' + Math.min(3, Math.floor(b / 0.75 * 4)) + ')';
+      var dark = b < 0.4, cloudCol = dark ? '#3B4160' : '#8A90A8', cOp = b < 0.75 ? 0.45 + 0.55 * (1 - b / 0.75) : 0.35;
+      var o = '<ellipse cx="' + cx + '" cy="' + cy + '" rx="172" ry="98" fill="#0E1230" opacity="' + ((1 - b) * 0.55).toFixed(2) + '"/>';
+      o += '<g class="drift" style="animation-delay:-' + seed + 's" opacity="' + cOp.toFixed(2) + '">' + cloud(cx - 60, cy - 92, 1, cloudCol) + cloud(cx + 55, cy - 104, 0.8, cloudCol) + '</g>';
+      if (b < 0.45) {
+        o += '<g class="rain" opacity=".75">';
+        for (var i = 0; i < 11; i++) { var x = cx - 105 + i * 20 + (i % 2) * 6, y = cy - 70 + (i % 3) * 14; o += '<path d="M' + x + ' ' + y + ' l-6 22" stroke="#8FB0E6" stroke-width="2.5" stroke-linecap="round"/>'; }
+        o += '</g>';
+      }
+      if (b < 0.2) o += '<path class="bolt" style="animation-delay:' + (seed * 1.7).toFixed(1) + 's" d="M' + (cx + 8) + ' ' + (cy - 78) + ' l-14 30 h12 l-10 28 l26 -36 h-12 l10 -22 z" fill="#FFE38A" stroke="' + INK + '" stroke-width="2"/>';
+      out.over = '<g class="weather' + (r.relighting ? ' clearing' : '') + '">' + o + '</g>';
+      return out;
+    }
+    var litCount = regions.filter(function (r) { return r.lit; }).length;
+    function regionGroup(id, art, lx, ly, lw, lantX, lantY, cx, cy, seed) {
+      var r = byId[id], w = weather(r, cx, cy, seed);
+      return '<g class="region' + (r.comingSoon ? ' soon' : '') + '" data-act="region" data-id="' + id + '" role="button" tabindex="0" aria-label="' + r.name + (r.comingSoon ? ' (opens soon)' : '') + '">' +
+        w.glow + '<g' + (w.filter ? ' filter="' + w.filter + '"' : '') + '>' + art + '</g>' + w.over + ART.lantern(r.lanternColor, r.lit, lantX, lantY, 1) + label(lx, ly, r.name, lw) + lock(lx, ly, r) + '</g>';
+    }
+    var tSea = litCount >= 4 ? 1 : litCount / 3 * 0.75;
+    var sea1 = litCount >= 4 ? '#2B5D93' : mix('#111733', '#22305A', litCount / 3), sea2 = litCount >= 4 ? '#3C7CB8' : mix('#1A2242', '#2E3F73', litCount / 3);
+    var grass = litCount >= 4 ? '#72BC66' : mix('#4E7F55', '#66AE62', litCount / 4);
+    var topClouds = litCount < 4 ? '<g class="drift slow" opacity="' + ((4 - litCount) / 4 * 0.85).toFixed(2) + '">' + cloud(120, 40, 1.4, '#2E3452') + cloud(330, 22, 1.1, '#343A5A') + cloud(560, 36, 1.5, '#2E3452') + cloud(800, 20, 1.2, '#343A5A') + cloud(950, 50, 1.3, '#2E3452') + '</g>' : '';
+    var rainbow = litCount >= 4 ? '<g opacity=".7" fill="none" stroke-width="16">' + ['#EF5D60', '#F08A3C', '#FFD25A', '#66C27A', '#3C7DD9', '#8B6FD6'].map(function (c, i) { return '<path d="M' + (90 + i * 16) + ' 360 A' + (410 - i * 16) + ' 320 0 0 1 ' + (910 - i * 16) + ' 360" stroke="' + c + '"/>'; }).join('') + '</g>' : '';
+    var sun = litCount >= 4 ? '<circle cx="930" cy="70" r="40" fill="#FFE38A" stroke="' + INK + '" stroke-width="3"/>' : '';
     return '<svg class="world-map" viewBox="0 0 1000 650" role="group" aria-label="World map">' +
       '<defs><radialGradient id="glow"><stop offset="0" stop-color="#FFE38A" stop-opacity=".95"/><stop offset=".45" stop-color="#FFC145" stop-opacity=".45"/><stop offset="1" stop-color="#FFC145" stop-opacity="0"/></radialGradient>' +
-      '<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22305A"/><stop offset="1" stop-color="#2E3F73"/></linearGradient></defs>' +
-      '<rect width="1000" height="650" rx="26" fill="url(#sea)"/>' + waves +
+      '<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + sea1 + '"/><stop offset="1" stop-color="' + sea2 + '"/></linearGradient>' +
+      [0.2, 0.45, 0.7, 0.85].map(function (v, i) { return '<filter id="sat' + i + '"><feColorMatrix type="saturate" values="' + v + '"/></filter>'; }).join('') + '</defs>' +
+      '<rect width="1000" height="650" rx="26" fill="url(#sea)"/>' + waves + sun + rainbow +
       '<path d="' + island + '" fill="#F0D9A0" stroke="' + INK + '" stroke-width="4"/>' +
-      '<path d="' + island + '" fill="#66AE62" transform="translate(500 330) scale(.93) translate(-500 -330)"/>' +
-      paths + village +
-      regionGroup('num', peaks, 285, 300, 220, 140, 205) +
-      regionGroup('spell', caves, 720, 300, 270, 870, 205) +
-      regionGroup('read', wood, 285, 562, 160, 140, 455) +
-      regionGroup('write', tower, 720, 562, 180, 870, 455) +
+      '<path d="' + island + '" fill="' + grass + '" transform="translate(500 330) scale(.93) translate(-500 -330)"/>' +
+      paths + '<g class="village" data-act="home" role="button" tabindex="0" aria-label="My house in Hearthvale">' + village + '<text x="500" y="410" text-anchor="middle" class="village-sub">🏠 My house</text></g>' +
+      regionGroup('num', peaks, 285, 300, 220, 140, 205, 285, 215, 0.3) +
+      regionGroup('spell', caves, 720, 300, 270, 870, 205, 720, 215, 1.1) +
+      regionGroup('read', wood, 285, 562, 160, 140, 455, 285, 465, 2.2) +
+      regionGroup('write', tower, 720, 562, 180, 870, 455, 720, 465, 3.4) +
+      topClouds +
       '</svg>';
   };
 

@@ -51,6 +51,15 @@ Tap the ⚙ in the top-right corner and set a 4-digit PIN. The parent corner sho
 - Gold buys hats, cloaks and dragon accessories in the shop.
 - The daily quest mixes review questions with words she has missed before. It gives a bonus chest once a day.
 
+## The world, the house and rewards
+
+- **The map starts dark and stormy.** Each region clears as she masters its units: colour returns, the rain stops and the clouds thin. Relighting a lantern plays a short moment on the map. When all four are lit, the sun comes out and a rainbow appears.
+- **Her house in Hearthvale** (tap the village or **My house**) has 10 spots to decorate, from wallpaper and beds to fairy lights and a trophy shelf that shows her treasures. The magic mirror there changes her hero's look for free.
+- **The shop** sells hats, things to hold, cloaks, tunics and dragon gear. Prices are set so there's always something to save for until March. You can change them in `js/data/shop.js`.
+- **Her dragon** hatches at her first trial, grows wings at level 6 and becomes an adult at level 12. It gains a lasting trait for each lantern she relights.
+- **The sticker book** in Treasures collects milestone stickers. A 💯 badge appears on any treasure she won with a perfect trial.
+- **Bonus gold:** the parent corner has buttons to give her gold for real-world effort.
+
 ## Writing Studio
 
 Inside Inkwell Tower she picks a story or persuasive task, then:
