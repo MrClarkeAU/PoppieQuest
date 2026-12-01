@@ -1,0 +1,682 @@
+/* Quest for the Four Lanterns: game screens, progress and rewards */
+(function () {
+  var C = window.LQ_CONFIG, A = window.LQAudio, ART = window.LQART, U = window.LQU, CT = window.LQ_CONTENT;
+  var esc = U.esc, pick = U.pick, shuffle = U.shuffle, rnd = U.rnd;
+  var app = document.getElementById('app');
+  var SAVE_KEY = 'lq-save-v1', UNLOCK_KEY = 'lq-unlock';
+
+  /* ================= Save data ================= */
+  function fresh() {
+    return {
+      v: 1, hero: null, dragon: null, xp: 0, level: 1, gold: 0,
+      units: {}, lanterns: {}, missed: {}, owned: [], equip: { hat: null, dacc: [] },
+      daily: { last: null, days: [] }, log: [], introSeen: false, pin: null,
+      settings: { autoRead: true, sound: true, rate: 0.9, voiceURI: null, spellMode: 'auto' },
+      created: U.today()
+    };
+  }
+  function load() {
+    try { var raw = localStorage.getItem(SAVE_KEY); if (raw) { var d = JSON.parse(raw), f = fresh(); d.settings = Object.assign(f.settings, d.settings || {}); d.equip = Object.assign(f.equip, d.equip || {}); return Object.assign(f, d); } } catch (e) { }
+    return fresh();
+  }
+  var S = load();
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
+  function applySettings() { A.settings.sound = S.settings.sound; A.settings.rate = S.settings.rate; A.setVoice(S.settings.voiceURI); }
+  applySettings();
+
+  function us(id) { return S.units[id] || (S.units[id] = { learn: false, tried: false, mastered: false, best: 0, trials: 0, stretch: false, right: 0, total: 0 }); }
+  function region(id) { return CT.regions.find(function (r) { return r.id === id; }); }
+  function regionOf(unitId) { return CT.regions.find(function (r) { return r.units.indexOf(unitId) > -1; }); }
+  function unitOpen(r, i) { return i === 0 || us(r.units[i - 1]).mastered; }
+  function masteredCount(r) { return r.units.filter(function (id) { return us(id).mastered; }).length; }
+  function guardianOpen(r) { return r.units.length > 0 && masteredCount(r) === r.units.length; }
+  function litCount() { return CT.regions.filter(function (r) { return S.lanterns[r.id]; }).length; }
+  function xpNeeded(l) { return 80 + l * 40; }
+  function dragonStage() { if (!S.dragon || !S.dragon.hatched) return 0; return S.level >= 6 ? 2 : 1; }
+  function dragonData() { return { color: S.dragon ? S.dragon.color : '#4FB3A9', stage: dragonStage(), acc: S.equip.dacc }; }
+  function heroLook() { return Object.assign({}, S.hero, { hat: S.equip.hat }); }
+  function dragonName() { return S.dragon && S.dragon.name ? S.dragon.name : 'your dragon'; }
+  function spellMode() { if (S.settings.spellMode !== 'auto') return S.settings.spellMode; return A.canSpeak() ? 'listen' : 'look'; }
+  function heroName() { return S.hero ? esc(S.hero.name) : 'Hero'; }
+
+  /* ================= Shop ================= */
+  var SHOP = [
+    { id: 'hat-star', kind: 'hat', val: 'star', name: 'Star hair clip', price: 20 },
+    { id: 'hat-bandana', kind: 'hat', val: 'bandana', name: 'Adventurer\'s bandana', price: 30 },
+    { id: 'hat-flowers', kind: 'hat', val: 'flowers', name: 'Flower crown', price: 40 },
+    { id: 'hat-helmet', kind: 'hat', val: 'helmet', name: 'Knight\'s helmet', price: 60 },
+    { id: 'hat-wizard', kind: 'hat', val: 'wizard', name: 'Wizard hat', price: 80 },
+    { id: 'hat-crown', kind: 'hat', val: 'crown', name: 'Golden crown', price: 120 },
+    { id: 'd-scarf', kind: 'dacc', val: 'scarf', name: 'Cosy scarf (dragon)', price: 25 },
+    { id: 'd-flower', kind: 'dacc', val: 'flower', name: 'Daisy (dragon)', price: 25 },
+    { id: 'd-bow', kind: 'dacc', val: 'bow', name: 'Pink bow (dragon)', price: 35 },
+    { id: 'd-glasses', kind: 'dacc', val: 'glasses', name: 'Reading glasses (dragon)', price: 45 },
+    { id: 'd-crown', kind: 'dacc', val: 'crown', name: 'Tiny crown (dragon)', price: 90 },
+    { id: 'cloak-night', kind: 'cloak', val: '#1F2B5C', name: 'Midnight cloak', price: 50 },
+    { id: 'cloak-gold', kind: 'cloak', val: '#E0A82E', name: 'Golden cloak', price: 100 }
+  ];
+
+  /* ================= Helpers ================= */
+  function speakBtn(text, label) { return '<button class="speak" data-act="say" data-say="' + esc(text) + '" aria-label="' + (label || 'Read aloud') + '">🔊</button>'; }
+  function say(text) { if (text) A.speak(U.stripTags(text)); }
+  function topbar(back) {
+    var need = xpNeeded(S.level), pct = Math.min(100, Math.round(S.xp / need * 100));
+    return '<header class="topbar">' +
+      (back ? '<button class="btn small ghost" data-act="' + back + '">⟵ ' + (back === 'map' ? 'Map' : 'Back') + '</button>' : '') +
+      '<div class="tb-hero"><div class="tb-avatar">' + ART.hero(heroLook()) + '</div><div><div class="tb-name">' + heroName() + '</div>' +
+      '<div class="tb-level">Level ' + S.level + '<span class="xpbar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></span></div></div></div>' +
+      '<div class="tb-stats"><span class="stat" title="Gold">🪙 ' + S.gold + '</span><span class="stat" title="Lanterns lit">🏮 ' + litCount() + '/4</span></div>' +
+      '<button class="parent-btn" data-act="parent" aria-label="Parent corner">⚙</button>' +
+      '</header>';
+  }
+  function modal(html, cls) {
+    closeModal();
+    var m = document.createElement('div');
+    m.className = 'modal-wrap'; m.innerHTML = '<div class="modal ' + (cls || '') + '" role="dialog" aria-modal="true">' + html + '</div>';
+    document.body.appendChild(m);
+    var f = m.querySelector('input, button'); if (f) setTimeout(function () { f.focus(); }, 30);
+  }
+  function closeModal() { var m = document.querySelector('.modal-wrap'); if (m) m.remove(); }
+  function toast(t) {
+    var el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el);
+    setTimeout(function () { el.classList.add('out'); }, 1800); setTimeout(function () { el.remove(); }, 2300);
+  }
+  function floatReward(text, anchor) {
+    var el = document.createElement('div'); el.className = 'float-reward'; el.textContent = text;
+    var r = anchor ? anchor.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0 };
+    el.style.left = (r.left + r.width / 2) + 'px'; el.style.top = (r.top + window.scrollY) + 'px';
+    document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1200);
+  }
+  function addXP(n) {
+    S.xp += n; var ups = 0;
+    while (S.xp >= xpNeeded(S.level)) { S.xp -= xpNeeded(S.level); S.level++; ups++; }
+    return ups;
+  }
+  function logSession(entry) { entry.date = U.today(); S.log.push(entry); if (S.log.length > 300) S.log = S.log.slice(-300); }
+  function recordMiss(q) { if (!q.key) return; var k = q.key.unit + '|' + q.key.item; var m = S.missed[k] || { unit: q.key.unit, item: q.key.item, n: 0, total: 0 }; m.n++; m.total++; S.missed[k] = m; }
+  function recordHit(q) { if (!q.key) return; var k = q.key.unit + '|' + q.key.item; if (S.missed[k] && S.missed[k].n > 0) S.missed[k].n--; }
+
+  /* ================= Router ================= */
+  var view = { name: 'map' };
+  function go(name, data) { A.stop(); closeModal(); document.querySelectorAll('.confetti, .float-reward, .toast').forEach(function (x) { x.remove(); }); view = Object.assign({ name: name }, data || {}); render(); window.scrollTo(0, 0); }
+  function render() {
+    var unlocked = false;
+    try { unlocked = localStorage.getItem(UNLOCK_KEY) === C.passwordHash; } catch (e) { }
+    if (!unlocked) return renderGate();
+    if (!S.hero) return renderCreate();
+    if (!S.introSeen) return renderIntro();
+    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent }[view.name] || renderMap;
+    f();
+  }
+
+  /* ================= Gate ================= */
+  function renderGate() {
+    app.innerHTML = '<main class="screen gate"><div class="panel gate-panel">' + ART.lantern('#FFC145', true, 0, 0, 1).replace('<g', '<svg viewBox="-50 -50 100 100" class="gate-lantern"><g') + '</svg>' +
+      '<h1>Quest for the Four Lanterns</h1><form id="gateForm"><label for="pw">Password</label>' +
+      '<input id="pw" type="password" autocomplete="current-password" required><button class="btn primary" type="submit">Enter</button>' +
+      '<p class="err" id="gateErr" aria-live="polite"></p></form></div></main>';
+    document.getElementById('gateForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = document.getElementById('pw').value;
+      if (U.sha256('lq:' + v) === C.passwordHash) { try { localStorage.setItem(UNLOCK_KEY, C.passwordHash); } catch (x) { } render(); }
+      else document.getElementById('gateErr').textContent = 'That password doesn\'t match. Try again.';
+    });
+  }
+
+  /* ================= Create hero ================= */
+  var PAL = {
+    skin: ['#FBE0C3', '#F2C9A0', '#D9A27A', '#B07850', '#7A4E33', '#5A3826'],
+    hair: ['#2B1D14', '#5A3825', '#9B5B2E', '#E3B25A', '#F2D37A', '#C8452F', '#8E7CC3'],
+    hairStyle: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly']],
+    cloak: ['#7B5CD6', '#2BA79A', '#EF5D60', '#3C7DD9', '#F08A3C', '#D9668B'],
+    egg: ['#4FB3A9', '#8E7CC3', '#EF7D5D', '#5C9DE0', '#F2B84B', '#E07AA8']
+  };
+  var draft = { step: 1, name: '', skin: PAL.skin[1], hair: PAL.hair[1], hairStyle: 'long', cloak: PAL.cloak[0], egg: PAL.egg[0] };
+  function swatches(key, list, current) {
+    return '<div class="swatches" role="radiogroup">' + list.map(function (c) {
+      return '<button class="swatch' + (c === current ? ' on' : '') + '" style="background:' + c + '" data-act="draft" data-k="' + key + '" data-v="' + c + '" role="radio" aria-checked="' + (c === current) + '" aria-label="' + key + ' colour"></button>';
+    }).join('') + '</div>';
+  }
+  function renderCreate() {
+    var body;
+    if (draft.step === 1) {
+      body = '<h1>A new hero arrives</h1><p class="lead">What is your hero\'s name?</p>' +
+        '<form id="nameForm" class="row"><input id="heroName" maxlength="16" value="' + esc(draft.name) + '" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type a name" required>' +
+        '<button class="btn primary" type="submit">Next</button></form>';
+    } else if (draft.step === 2) {
+      body = '<h1>Make your hero</h1><div class="create-grid"><div class="create-preview">' + ART.hero(draft) + '</div><div class="create-opts">' +
+        '<h3>Skin</h3>' + swatches('skin', PAL.skin, draft.skin) +
+        '<h3>Hair</h3><div class="seg">' + PAL.hairStyle.map(function (h) { return '<button class="btn small' + (draft.hairStyle === h[0] ? ' on' : '') + '" data-act="draft" data-k="hairStyle" data-v="' + h[0] + '">' + h[1] + '</button>'; }).join('') + '</div>' +
+        swatches('hair', PAL.hair, draft.hair) +
+        '<h3>Cloak</h3>' + swatches('cloak', PAL.cloak, draft.cloak) +
+        '</div></div><div class="row end"><button class="btn ghost" data-act="draftStep" data-v="1">Back</button><button class="btn primary" data-act="draftStep" data-v="3">Next</button></div>';
+    } else {
+      body = '<h1>A mysterious egg</h1><p class="lead">You find a dragon egg outside your door. Which one is yours?</p>' +
+        '<div class="eggs">' + PAL.egg.map(function (c) { return '<button class="egg-pick' + (draft.egg === c ? ' on' : '') + '" data-act="draft" data-k="egg" data-v="' + c + '" aria-label="Egg">' + ART.dragon({ color: c, stage: 0 }) + '</button>'; }).join('') + '</div>' +
+        '<div class="row end"><button class="btn ghost" data-act="draftStep" data-v="2">Back</button><button class="btn primary" data-act="createDone">Start my adventure</button></div>';
+    }
+    app.innerHTML = '<main class="screen create"><div class="panel">' + body + '</div></main>';
+    var nf = document.getElementById('nameForm');
+    if (nf) {
+      var inp = document.getElementById('heroName'); inp.focus();
+      nf.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value.trim(); if (!v) return; draft.name = v; draft.step = 2; renderCreate(); });
+    }
+  }
+
+  /* ================= Intro ================= */
+  var INTRO = [
+    'Long ago, four great lanterns lit up the land of Emberfall. Their light kept everyone safe and happy.',
+    'One stormy night, a great wind blew all four lanterns out. Now the land is growing dark.',
+    'The four guardians of Emberfall will only relight a lantern for a hero who proves their skill. That hero is you! And your dragon egg is ready to help.'
+  ];
+  var introPage = 0;
+  function renderIntro() {
+    var t = INTRO[introPage];
+    app.innerHTML = '<main class="screen intro"><div class="panel story">' +
+      '<div class="story-art">' + (introPage === 2 ? ART.hero(draftLook()) + ART.dragon({ color: S.dragon.color, stage: 0 }) : '<svg viewBox="-60 -60 120 120">' + ART.lantern('#FFC145', introPage === 0, 0, 0, 1.4) + '</svg>') + '</div>' +
+      '<p class="story-text">' + speakBtn(t) + ' ' + t + '</p>' +
+      '<div class="row end">' + (introPage < 2 ? '<button class="btn primary" data-act="introNext">Next</button>' : '<button class="btn primary" data-act="introDone">Begin the quest</button>') + '</div>' +
+      '</div></main>';
+    if (S.settings.autoRead) setTimeout(function () { say(t); }, 300);
+  }
+  function draftLook() { return heroLook(); }
+
+  /* ================= Map ================= */
+  function nextStepTip() {
+    if (!S.dragon.hatched) return 'Pass your first trial and I\'ll hatch! I can feel it! 🥚';
+    var dueDaily = S.daily.last !== U.today();
+    if (dueDaily && Math.random() < 0.5) return 'There\'s a daily quest waiting! It has a treasure chest at the end.';
+    var sp = region('spell'), i = sp.units.findIndex(function (id) { return !us(id).mastered; });
+    if (i > -1) return 'Next spell to learn: ' + CT.units[sp.units[i]].title + '.';
+    return 'You\'re amazing, ' + heroName() + '! Let\'s explore the Number Peaks.';
+  }
+  function renderMap() {
+    var regs = CT.regions.map(function (r) { return Object.assign({}, r, { lit: !!S.lanterns[r.id] }); });
+    var dueDaily = S.daily.last !== U.today();
+    app.innerHTML = '<main class="screen map-screen">' + topbar() +
+      '<div class="map-wrap">' + ART.map(regs) +
+      '<div class="buddy map-buddy"><div class="bubble">' + nextStepTip() + '</div>' + ART.dragon(dragonData(), 'bob') + '</div></div>' +
+      '<nav class="map-actions">' +
+      '<button class="btn big primary' + (dueDaily ? ' sparkle' : '') + '" data-act="daily">✨ Daily quest</button>' +
+      '<button class="btn big" data-act="shop">🛍️ Shop</button>' +
+      '<button class="btn big" data-act="treasures">🧰 Treasures</button>' +
+      '</nav></main>';
+    app.querySelectorAll('.region').forEach(function (g) {
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+    });
+  }
+
+  /* ================= Region ================= */
+  function nodeStars(id, r) {
+    var s = us(id);
+    return '<span class="pips"><span class="pip' + (s.learn ? ' on' : '') + '" title="Learnt">📖</span><span class="pip' + (s.tried ? ' on' : '') + '" title="Practised">✏️</span><span class="pip' + (s.mastered ? ' on' : '') + '" title="Mastered">⭐</span>' + (r.id === 'num' && s.stretch ? '<span class="pip on" title="Hero mode">🏅</span>' : '') + '</span>';
+  }
+  function renderRegion() {
+    var r = region(view.id);
+    var done = masteredCount(r);
+    var nodes = r.units.map(function (id, i) {
+      var u = CT.units[id], open = unitOpen(r, i), s = us(id);
+      var cls = 'node' + (s.mastered ? ' mastered' : open ? ' open' : ' locked') + (i % 2 ? ' right' : ' left');
+      var isNext = open && !s.mastered;
+      return '<li class="' + cls + (isNext ? ' next' : '') + '"><button data-act="unit" data-id="' + id + '" ' + (open ? '' : 'aria-disabled="true"') + '>' +
+        '<span class="node-icon">' + (open ? u.icon : '🔒') + '</span><span class="node-text"><span class="node-title">' + u.title + '</span>' + (open ? nodeStars(id, r) : '<span class="node-sub">Master the one before to open</span>') + '</span></button></li>';
+    }).join('');
+    var gOpen = guardianOpen(r), lit = S.lanterns[r.id];
+    nodes += '<li class="node guardian' + (lit ? ' mastered' : gOpen ? ' open next' : ' locked') + '"><button data-act="guardian" data-id="' + r.id + '">' +
+      '<span class="node-icon">' + (lit ? '🏮' : r.guardianIcon) + '</span><span class="node-text"><span class="node-title">' + (lit ? 'Lantern relit!' : r.guardian + '\'s challenge') + '</span>' +
+      '<span class="node-sub">' + (lit ? 'You did it. Replay any time for gold.' : gOpen ? 'Pass the final challenge to relight the lantern' : 'Master every ' + r.words.unit + ' to face the guardian') + '</span></span></button></li>';
+    app.innerHTML = '<main class="screen region-screen" style="--region:' + r.color + '">' + topbar('map') +
+      '<section class="region-head"><h1>' + r.name + '</h1><p>' + speakBtn(r.blurb) + ' ' + r.blurb + '</p><div class="progress-line"><span style="width:' + Math.round(done / r.units.length * 100) + '%"></span></div><p class="small">' + done + ' of ' + r.units.length + ' ' + r.words.unit + 's mastered</p></section>' +
+      '<ol class="path">' + nodes + '</ol></main>';
+    var nx = app.querySelector('.node.next'); if (nx) setTimeout(function () { nx.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 200);
+  }
+  function openUnit(id) {
+    var r = regionOf(id), u = CT.units[id], s = us(id), w = r.words;
+    var canTrial = s.tried || (r.fastTrack && s.learn);
+    var html = '<div class="unit-sheet" style="--region:' + r.color + '"><div class="unit-icon">' + u.icon + '</div><h2>' + u.title + '</h2>' +
+      '<p class="treasure-line">Master it to win: <b>' + u.treasure.emoji + ' ' + u.treasure.name + '</b>' + (s.mastered ? ' ✓' : '') + '</p>' +
+      '<div class="steps">' +
+      '<button class="btn step" data-act="learn" data-id="' + id + '"><span>📖</span>' + w.learn + (s.learn ? ' ✓' : '') + '</button>' +
+      '<button class="btn step" data-act="start" data-mode="try" data-id="' + id + '" ' + (s.learn ? '' : 'disabled') + '><span>✏️</span>' + w.try + (s.tried ? ' ✓' : '') + '</button>' +
+      '<button class="btn step primary" data-act="start" data-mode="trial" data-id="' + id + '" ' + (canTrial ? '' : 'disabled') + '><span>⭐</span>' + w.trial + (s.mastered ? ' ✓' : '') + '</button>' +
+      (u.stretch ? '<button class="btn step gold" data-act="start" data-mode="stretch" data-id="' + id + '" ' + (s.mastered ? '' : 'disabled') + '><span>🏅</span>Hero mode (extra hard, double gold)' + (s.stretch ? ' ✓' : '') + '</button>' : '') +
+      '</div>' +
+      (!s.learn ? '<p class="small">Start with step 1. Each step opens the next one.</p>' : (r.fastTrack && !s.tried ? '<p class="small">Feeling confident? You can go straight to the trial.</p>' : '')) +
+      '<button class="btn ghost small" data-act="close">Close</button></div>';
+    modal(html, 'sheet');
+  }
+
+  /* ================= Learn ================= */
+  function renderLearn() {
+    var u = CT.units[view.id], r = regionOf(view.id);
+    var ex = u.examples.length ? '<div class="examples">' + u.examples.map(function (e) {
+      return '<div class="example">' + speakBtn(e.say, 'Hear ' + e.say) + '<span class="ex-word">' + e.html + '</span>' + (e.tip ? '<span class="ex-tip">' + e.tip + '</span>' : '') + '</div>';
+    }).join('') + '</div>' : '';
+    var text = U.stripTags(u.learnHTML());
+    app.innerHTML = '<main class="screen learn-screen" style="--region:' + r.color + '">' + topbar('back-region') +
+      '<article class="panel learn-card"><div class="learn-head"><span class="unit-icon">' + u.icon + '</span><h1>' + u.title + '</h1>' + speakBtn(text) + '</div>' +
+      '<div class="learn-body">' + u.learnHTML() + '</div>' + ex +
+      '<div class="row end"><button class="btn primary big" data-act="learnDone" data-id="' + u.id + '">I\'m ready to practise</button></div></article></main>';
+    if (S.settings.autoRead) setTimeout(function () { say(text); }, 300);
+  }
+
+  /* ================= Quiz engine ================= */
+  var Q = null; // current session
+  var PRAISE = ['Brilliant!', 'Nailed it!', 'Yes!', 'Superb!', 'Spot on!', 'Wonderful!', 'Too easy!', 'Great thinking!'];
+  var SPELL_PRAISE = ['Spell cast!', 'Magic!', 'Sparkling!', 'Perfect spelling!'];
+  var BUDDY_HAPPY = ['Woohoo!', 'You\'re on fire! (That\'s usually my job.)', 'I knew you could!', 'High five! 🐾', 'Rawr-some!'];
+  var BUDDY_CALM = ['That one was tricky. Now you know it!', 'Mistakes help your brain grow.', 'Shake it off. Next one!', 'Even wizards practise.'];
+
+  function startSession(mode, opts) {
+    var qs = [], title, unitId = opts.unitId, regionId = opts.regionId;
+    if (mode === 'try' || mode === 'trial' || mode === 'stretch') {
+      var n = mode === 'try' ? C.tryLength : mode === 'trial' ? C.trialLength : C.stretchLength;
+      qs = CT.units[unitId].buildSet(mode, n);
+      title = CT.units[unitId].title;
+      regionId = regionOf(unitId).id;
+    } else if (mode === 'guardian') {
+      var r = region(regionId), seen = {};
+      while (qs.length < C.guardianLength) {
+        var u = CT.units[pick(r.units)], q = u.randomQuestion();
+        var k = q.prompt + q.answer; if (seen[k] && Object.keys(seen).length < 40) continue; seen[k] = 1; qs.push(q);
+      }
+      title = r.guardian + '\'s challenge';
+    } else if (mode === 'daily') {
+      var missed = Object.keys(S.missed).map(function (k) { return S.missed[k]; }).filter(function (m) { return m.n > 0 && CT.units[m.unit]; })
+        .sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
+      missed.forEach(function (m) { var q = CT.units[m.unit].questionForItem(m.item); if (q) { q.review = true; qs.push(q); } });
+      var pool = [];
+      CT.regions.forEach(function (r) { r.units.forEach(function (id, i) { if (unitOpen(r, i) && (us(id).learn || us(id).mastered)) pool.push(id); }); });
+      if (!pool.length) pool = [region('spell').units[0], region('num').units[0]];
+      var guard = 0;
+      while (qs.length < C.dailyLength && guard++ < 60) { qs.push(CT.units[pick(pool)].randomQuestion()); }
+      qs = shuffle(qs);
+      title = 'Daily quest';
+    }
+    Q = { stage0: dragonStage(), mode: mode, unitId: unitId, regionId: regionId, title: title, qs: qs, i: 0, right: 0, attempts: 0, gold: 0, xp: 0, ups: 0, answered: false, firstTry: true };
+    go('quiz');
+  }
+  var MODE_LABEL = { try: 'Practice', trial: 'Trial', stretch: 'Hero mode', guardian: 'Guardian challenge', daily: 'Daily quest' };
+  var flashTimer = null;
+  function renderQuiz() {
+    if (!Q) return go('map');
+    var q = Q.qs[Q.i], r = region(Q.regionId) || region('spell');
+    var lookMode = q.listen && spellMode() === 'look';
+    var dots = Q.qs.map(function (_, i) { return '<span class="dot' + (i < Q.i ? ' done' : i === Q.i ? ' now' : '') + '"></span>'; }).join('');
+    var answer;
+    if (q.type === 'choice') {
+      var opts = q.options;
+      answer = '<div class="choices' + (opts.length > 3 || q.fmt === 'frac' ? ' grid2' : '') + '">' + opts.map(function (o, i) {
+        var label = q.fmt === 'frac' && /^\d+\/\d+$/.test(o) ? '<span class="frac"><span>' + o.split('/')[0] + '</span><span>' + o.split('/')[1] + '</span></span>' : esc(o);
+        return '<button class="choice" data-act="choose" data-i="' + i + '">' + label + '</button>';
+      }).join('') + '</div>';
+    } else {
+      answer = '<form id="ansForm" class="answer-row"><input id="ans" type="text" ' + (q.inputmode === 'numeric' ? 'inputmode="numeric" pattern="[0-9]*"' : 'inputmode="text"') +
+        ' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your answer"' + (lookMode ? ' disabled placeholder="Look first"' : '') + '>' +
+        '<button class="btn primary" type="submit"' + (lookMode ? ' disabled' : '') + '>Check</button></form>';
+    }
+    var listenBox = '';
+    if (q.listen) {
+      listenBox = lookMode
+        ? '<div class="listen"><button class="btn big" data-act="flash">👀 Look at the word</button><div id="flashWord" class="flash-word" aria-live="polite"></div><p class="small">Look, cover, then write it from memory.</p></div>'
+        : '<div class="listen"><button class="btn big listen-btn" data-act="dictate">🔊 Hear the word</button></div>';
+    }
+    app.innerHTML = '<main class="screen quiz-screen" style="--region:' + r.color + '">' +
+      '<header class="quiz-top"><button class="btn small ghost" data-act="quit">✕ Leave</button><div class="dots" aria-label="Question ' + (Q.i + 1) + ' of ' + Q.qs.length + '">' + dots + '</div><span class="mode-tag">' + MODE_LABEL[Q.mode] + '</span></header>' +
+      '<div class="quiz-stage"><section class="panel q-card">' +
+      (q.review ? '<p class="review-tag">Review: you found this one tricky before</p>' : '') +
+      '<div class="q-prompt">' + (q.listen ? '' : speakBtn(q.say || (q.prompt + ' ' + U.stripTags(q.html)))) + '<h2>' + q.prompt + '</h2></div>' +
+      listenBox + '<div class="q-visual">' + (q.html || '') + '</div>' +
+      '<div class="q-answer">' + answer + '</div><div class="q-feedback" id="fb" aria-live="polite"></div></section>' +
+      '<aside class="buddy quiz-buddy"><div class="bubble" id="buddyTalk">' + (Q.i === 0 ? 'Let\'s go, ' + heroName() + '!' : 'You can do it!') + '</div>' + ART.dragon(dragonData(), 'bob') + '</aside></div></main>';
+    Q.answered = false; Q.firstTry = true;
+    var form = document.getElementById('ansForm');
+    if (form) {
+      form.addEventListener('submit', function (e) { e.preventDefault(); var v = document.getElementById('ans').value; if (v.trim()) submit(v); });
+      if (!lookMode && !q.listen) setTimeout(function () { var a = document.getElementById('ans'); if (a && window.innerWidth > 700) a.focus(); }, 50);
+    }
+    if (q.listen && !lookMode) setTimeout(function () { A.speak(q.dictate, Math.max(0.7, S.settings.rate - 0.1)); var a = document.getElementById('ans'); if (a && window.innerWidth > 700) a.focus(); }, 350);
+    else if (S.settings.autoRead && !q.listen) setTimeout(function () { say(q.say || q.prompt); }, 300);
+  }
+  function norm(s) { return String(s).trim().toLowerCase().replace(/\s+/g, ' ').replace(/[’‘`]/g, "'").replace(/\.$/, ''); }
+  function isRight(q, given) {
+    var g = norm(given), answers = [q.answer].concat(q.alts || []).map(norm);
+    if (q.inputmode === 'numeric') { g = g.replace(/[,\s]/g, ''); return answers.some(function (a) { return a.replace(/[,\s]/g, '') === g; }); }
+    return answers.indexOf(g) > -1;
+  }
+  function submit(given, btn) {
+    if (Q.answered) return;
+    var q = Q.qs[Q.i], ok = isRight(q, given), fb = document.getElementById('fb'), talk = document.getElementById('buddyTalk');
+    var hintsOn = Q.mode === 'try' || Q.mode === 'daily';
+    var spell = q.key && /^sp-/.test(q.key.unit);
+    if (ok) {
+      Q.answered = true;
+      var xp = Q.firstTry ? 10 : 5, gold = Q.firstTry ? (Q.mode === 'stretch' ? 4 : 2) : 1;
+      if (Q.firstTry) Q.right++;
+      Q.xp += xp; Q.gold += gold; S.gold += gold; Q.ups += addXP(xp);
+      recordHit(q); bumpUnit(q, true);
+      A.sfx('correct'); setTimeout(function () { A.sfx('coin'); }, 180);
+      if (btn) btn.classList.add('right');
+      var inp = document.getElementById('ans'); if (inp) { inp.classList.add('right'); inp.disabled = true; }
+      fb.innerHTML = '<div class="fb good"><b>' + pick(spell ? SPELL_PRAISE : PRAISE) + '</b>' + (q.explain && !Q.firstTry ? '<p>' + q.explain + '</p>' : '') + '</div>' + nextBtn();
+      talk.textContent = pick(BUDDY_HAPPY);
+      floatReward('+' + gold + ' 🪙', btn || inp);
+      save(); focusNext();
+      return;
+    }
+    A.sfx('wrong');
+    if (hintsOn && Q.firstTry) {
+      Q.firstTry = false;
+      if (btn) { btn.classList.add('wrong'); btn.disabled = true; }
+      if (q.type === 'choice') {
+        var wrongs = Array.prototype.filter.call(document.querySelectorAll('.choice:not([disabled])'), function (b) { return q.options[+b.dataset.i] !== q.answer; });
+        if (wrongs.length > 1) { var w = pick(wrongs); w.disabled = true; w.classList.add('faded'); }
+      } else { var i2 = document.getElementById('ans'); i2.classList.add('shake'); setTimeout(function () { i2.classList.remove('shake'); }, 500); i2.select(); }
+      fb.innerHTML = '<div class="fb hint"><b>Not quite. Here\'s a clue:</b><p>' + q.hint + '</p></div>';
+      talk.textContent = 'Have another go!';
+      return;
+    }
+    Q.answered = true;
+    recordMiss(q); bumpUnit(q, false);
+    if (btn) btn.classList.add('wrong');
+    document.querySelectorAll('.choice').forEach(function (b) { if (q.options[+b.dataset.i] === q.answer) b.classList.add('right'); b.disabled = true; });
+    var inp2 = document.getElementById('ans'); if (inp2) inp2.disabled = true;
+    var shown = q.fmt === 'frac' ? q.answer : esc(q.answer);
+    fb.innerHTML = '<div class="fb calm"><b>The answer is ' + shown + '.</b><p>' + (q.explain || '') + '</p></div>' + nextBtn();
+    talk.textContent = pick(BUDDY_CALM);
+    save(); focusNext();
+  }
+  function bumpUnit(q, ok) { if (!q.key) return; var s = us(q.key.unit); s.total++; if (ok) s.right++; }
+  function nextBtn() { return '<button class="btn primary big next-btn" data-act="next">' + (Q.i === Q.qs.length - 1 ? 'Finish' : 'Next') + '</button>'; }
+  function focusNext() { setTimeout(function () { var b = document.querySelector('.next-btn'); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, 60); }
+  function nextQuestion() { if (Q.i < Q.qs.length - 1) { Q.i++; renderQuiz(); window.scrollTo(0, 0); } else finishSession(); }
+
+  /* ================= Results ================= */
+  var moments = [];
+  function finishSession() {
+    var res = { mode: Q.mode, title: Q.title, right: Q.right, total: Q.qs.length, gold: Q.gold, xp: Q.xp, passed: null, extraGold: 0, treasure: null };
+    var s = Q.unitId ? us(Q.unitId) : null;
+    moments = [];
+    if (Q.mode === 'try') { s.tried = true; res.extraGold = 5; }
+    if (Q.mode === 'trial') {
+      s.trials++; s.best = Math.max(s.best, Q.right);
+      res.passed = Q.right >= C.trialPassMark; res.need = C.trialPassMark;
+      if (res.passed && !s.mastered) {
+        s.mastered = true; s.tried = true; res.treasure = CT.units[Q.unitId].treasure; res.extraGold = 20;
+        if (!S.dragon.hatched) moments.push('hatch');
+        var r = regionOf(Q.unitId); if (guardianOpen(r) && !S.lanterns[r.id]) moments.push('guardianReady');
+      } else if (res.passed) res.extraGold = 8;
+    }
+    if (Q.mode === 'stretch') {
+      res.passed = Q.right >= C.stretchPassMark; res.need = C.stretchPassMark;
+      if (res.passed) { res.extraGold = s.stretch ? 10 : 30; s.stretch = true; }
+    }
+    if (Q.mode === 'guardian') {
+      res.passed = Q.right >= C.guardianPassMark; res.need = C.guardianPassMark;
+      if (res.passed && !S.lanterns[Q.regionId]) { S.lanterns[Q.regionId] = U.today(); res.extraGold = 60; moments.push('lantern'); }
+      else if (res.passed) res.extraGold = 15;
+    }
+    if (Q.mode === 'daily') {
+      if (S.daily.last !== U.today()) { res.extraGold = 15; res.chest = true; S.daily.last = U.today(); S.daily.days.push(U.today()); if (S.daily.days.length > 120) S.daily.days = S.daily.days.slice(-120); }
+    }
+    S.gold += res.extraGold; res.gold += res.extraGold;
+    var lvl0 = S.level; var bonusUps = addXP(res.passed ? 20 : 5); Q.ups += bonusUps;
+    if (Q.ups > 0) moments.unshift('level');
+    var hadStage = res.hadStage = dragonStage();
+    logSession({ mode: Q.mode, unit: Q.unitId || Q.regionId, right: Q.right, total: Q.qs.length });
+    save();
+    res.levelNow = S.level;
+    res.grew = dragonStage() === 2 && Q.stage0 === 1;
+    view = { name: 'results', res: res }; render();
+  }
+  function renderResults() {
+    var res = view.res, r = region(Q.regionId) || region('spell');
+    var head, sub, cls = '';
+    if (res.mode === 'try') { head = 'Practice complete!'; sub = 'You got ' + res.right + ' of ' + res.total + ' first time. The trial is now open.'; }
+    else if (res.mode === 'daily') { head = res.chest ? 'Daily quest complete!' : 'Quest complete!'; sub = res.chest ? 'You opened today\'s treasure chest.' : 'You\'ve already opened today\'s chest. Come back tomorrow for another!'; }
+    else if (res.passed) { head = res.mode === 'guardian' ? 'Challenge passed!' : res.mode === 'stretch' ? 'Hero mode conquered!' : 'Trial passed!'; sub = 'You got ' + res.right + ' of ' + res.total + '.'; cls = 'win'; }
+    else { head = 'So close!'; sub = 'You got ' + res.right + ' of ' + res.total + '. You need ' + res.need + ' to pass. Practise a little more, then try again. You keep all your gold!'; }
+    var treasure = res.treasure ? '<div class="won-treasure"><span>' + res.treasure.emoji + '</span><p>You won the <b>' + res.treasure.name + '</b>!</p></div>' : '';
+    app.innerHTML = '<main class="screen results-screen ' + cls + '" style="--region:' + r.color + '">' +
+      '<section class="panel results"><h1>' + head + '</h1><p class="lead">' + sub + '</p>' + treasure +
+      '<div class="loot"><div><span>🪙</span><b>+' + res.gold + '</b><small>gold</small></div><div><span>✨</span><b>+' + (res.xp + (res.passed ? 20 : 5)) + '</b><small>XP</small></div></div>' +
+      '<div id="moment"></div>' +
+      '<div class="row center"><button class="btn big" data-act="resultsBack">Back to ' + (res.mode === 'daily' ? 'the map' : r.name) + '</button>' +
+      (res.mode === 'trial' && !res.passed ? '<button class="btn big primary" data-act="start" data-mode="try" data-id="' + Q.unitId + '">Practise again</button>' : '') +
+      (res.mode === 'guardian' && !res.passed ? '<button class="btn big primary" data-act="guardian" data-id="' + Q.regionId + '">Try again</button>' : '') +
+      '</div></section>' +
+      '<aside class="buddy results-buddy">' + ART.dragon(dragonData(), res.passed || res.mode !== 'trial' ? 'jump' : 'bob') + '</aside></main>';
+    if (cls === 'win' || res.chest) { A.sfx('level'); confetti(); }
+    playMoments(res);
+  }
+  function playMoments(res) {
+    var box = document.getElementById('moment'); if (!box || !moments.length) return;
+    var m = moments.shift();
+    if (m === 'level') {
+      A.sfx('level');
+      box.innerHTML = '<div class="moment level-up"><b>Level up!</b> You are now level ' + res.levelNow + '.' + (res.grew ? '<br>' + esc(dragonName()) + ' has grown wings! 🐉' : '') + '</div>';
+      setTimeout(function () { playMoments(res); }, 1400);
+    } else if (m === 'hatch') {
+      S.dragon.hatched = true; save(); A.sfx('hatch');
+      box.innerHTML = '<div class="moment hatch"><div class="hatch-art">' + ART.dragon(dragonData(), 'pop') + '</div><b>Your egg hatched!</b><p>What will you call your dragon?</p>' +
+        '<form id="dragonForm" class="row center"><input id="dragonName" maxlength="14" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Dragon\'s name" required><button class="btn primary" type="submit">Name my dragon</button></form></div>';
+      document.querySelector('.results-buddy').innerHTML = '';
+      document.getElementById('dragonForm').addEventListener('submit', function (e) {
+        e.preventDefault(); var v = document.getElementById('dragonName').value.trim(); if (!v) return;
+        S.dragon.name = v; save();
+        box.innerHTML = '<div class="moment hatch"><div class="hatch-art">' + ART.dragon(dragonData(), 'jump') + '</div><b>Hello, ' + esc(v) + '!</b><p>' + esc(v) + ' will grow as you level up.</p></div>';
+        say('Hello, ' + v + '!');
+        setTimeout(function () { playMoments(res); }, 1600);
+      });
+    } else if (m === 'lantern') {
+      A.sfx('lantern'); confetti();
+      var r = region(Q.regionId);
+      box.innerHTML = '<div class="moment lantern-moment"><svg viewBox="-60 -60 120 120" class="big-lantern">' + ART.lantern(r.lanternColor, true, 0, 0, 1.5) + '</svg><b>The ' + r.name + ' lantern shines again!</b><p>' + r.guardian + ' bows to you, ' + heroName() + '.</p></div>';
+    } else if (m === 'guardianReady') {
+      box.insertAdjacentHTML('beforeend', '<div class="moment">Every ' + regionOf(Q.unitId).words.unit + ' is mastered! ' + regionOf(Q.unitId).guardian + ' is waiting for you.</div>');
+      playMoments(res);
+    }
+  }
+  function confetti() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var wrap = document.createElement('div'); wrap.className = 'confetti';
+    var cols = ['#FFC145', '#EF5D60', '#2BA79A', '#8B6FD6', '#9BD7FF'];
+    for (var i = 0; i < 40; i++) {
+      var p = document.createElement('i'); p.style.left = rnd(0, 100) + '%'; p.style.background = pick(cols);
+      p.style.animationDelay = (Math.random() * 0.6) + 's'; p.style.animationDuration = (1.6 + Math.random()) + 's'; wrap.appendChild(p);
+    }
+    document.body.appendChild(wrap); setTimeout(function () { wrap.remove(); }, 3200);
+  }
+
+  /* ================= Shop ================= */
+  function renderShop() {
+    var items = SHOP.map(function (it) {
+      var owned = S.owned.indexOf(it.id) > -1;
+      var on = (it.kind === 'hat' && S.equip.hat === it.val) || (it.kind === 'dacc' && S.equip.dacc.indexOf(it.val) > -1) || (it.kind === 'cloak' && S.hero.cloak === it.val);
+      var preview = it.kind === 'dacc' ? ART.dragon({ color: S.dragon.color, stage: Math.max(1, dragonStage()), acc: [it.val] }) : ART.hero(Object.assign({}, S.hero, it.kind === 'hat' ? { hat: it.val } : { cloak: it.val, hat: null }));
+      var btn = owned ? '<button class="btn small' + (on ? ' on' : '') + '" data-act="equip" data-id="' + it.id + '">' + (on ? 'Wearing ✓' : 'Wear') + '</button>'
+        : '<button class="btn small primary" data-act="buy" data-id="' + it.id + '"' + (S.gold < it.price ? ' disabled' : '') + '>🪙 ' + it.price + '</button>';
+      return '<li class="shop-item"><div class="shop-art">' + preview + '</div><span>' + it.name + '</span>' + btn + '</li>';
+    }).join('');
+    app.innerHTML = '<main class="screen shop-screen">' + topbar('map') +
+      '<section class="panel"><div class="shop-head"><div class="shop-hero">' + ART.hero(heroLook()) + ART.dragon(dragonData()) + '</div><div><h1>Pip\'s Trading Post</h1><p>Spend your gold on gear for you and ' + esc(dragonName()) + '. Earn gold by answering questions.</p></div></div>' +
+      (S.dragon.hatched ? '' : '<p class="small">Dragon gear will fit once your egg hatches, but you can buy it now.</p>') +
+      '<ul class="shop-grid">' + items + '</ul></section></main>';
+  }
+  function buy(id) {
+    var it = SHOP.find(function (x) { return x.id === id; }); if (!it || S.gold < it.price || S.owned.indexOf(id) > -1) return;
+    S.gold -= it.price; S.owned.push(id); equip(id, true); A.sfx('coin'); toast('You bought: ' + it.name); save(); renderShop();
+  }
+  function equip(id, quiet) {
+    var it = SHOP.find(function (x) { return x.id === id; }); if (!it) return;
+    if (it.kind === 'hat') S.equip.hat = S.equip.hat === it.val ? null : it.val;
+    if (it.kind === 'dacc') { var i = S.equip.dacc.indexOf(it.val); if (i > -1) S.equip.dacc.splice(i, 1); else S.equip.dacc.push(it.val); }
+    if (it.kind === 'cloak') { if (!S.hero.baseCloak) S.hero.baseCloak = S.hero.cloak; S.hero.cloak = S.hero.cloak === it.val ? S.hero.baseCloak : it.val; }
+    save(); if (!quiet) renderShop();
+  }
+
+  /* ================= Treasures ================= */
+  function renderTreasures() {
+    var html = CT.regions.filter(function (r) { return r.units.length; }).map(function (r) {
+      return '<section class="treasure-region" style="--region:' + r.color + '"><h2>' + r.name + '</h2><ul class="treasure-grid">' + r.units.map(function (id) {
+        var u = CT.units[id], got = us(id).mastered;
+        return '<li class="treasure' + (got ? ' got' : '') + '"><span class="t-emoji">' + (got ? u.treasure.emoji : '❔') + '</span><span>' + (got ? u.treasure.name : 'Not found yet') + '</span>' + (got && us(id).stretch ? '<span class="t-medal">🏅</span>' : '') + '</li>';
+      }).join('') + '</ul></section>';
+    }).join('');
+    var lanterns = '<div class="lantern-row">' + CT.regions.map(function (r) {
+      return '<div><svg viewBox="-50 -50 100 100">' + ART.lantern(r.lanternColor, !!S.lanterns[r.id], 0, 0, 1) + '</svg><small>' + r.name + '</small></div>';
+    }).join('') + '</div>';
+    app.innerHTML = '<main class="screen treasures-screen">' + topbar('map') + '<section class="panel"><h1>Treasure chest</h1>' + lanterns + html + '</section></main>';
+  }
+
+  /* ================= Parent corner ================= */
+  var parentOK = false;
+  function renderParent() {
+    if (!parentOK) {
+      app.innerHTML = '<main class="screen parent-screen">' + topbar('map') + '<section class="panel narrow"><h1>Parent corner</h1>' +
+        '<p>' + (S.pin ? 'Enter your 4-digit parent PIN.' : 'Create a 4-digit parent PIN. It keeps this page for grown-ups.') + '</p>' +
+        '<form id="pinForm" class="row"><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required aria-label="PIN">' +
+        '<button class="btn primary" type="submit">' + (S.pin ? 'Open' : 'Save PIN') + '</button></form><p class="err" id="pinErr" aria-live="polite"></p></section></main>';
+      document.getElementById('pinForm').addEventListener('submit', function (e) {
+        e.preventDefault(); var v = document.getElementById('pin').value;
+        if (!/^\d{4}$/.test(v)) { document.getElementById('pinErr').textContent = 'Use exactly 4 digits.'; return; }
+        var h = U.sha256('pin:' + v);
+        if (!S.pin) { S.pin = h; save(); parentOK = true; renderParent(); }
+        else if (S.pin === h) { parentOK = true; renderParent(); }
+        else document.getElementById('pinErr').textContent = 'That PIN doesn\'t match.';
+      });
+      return;
+    }
+    var days = Math.ceil((new Date(C.naplanStart + 'T00:00:00') - new Date()) / 86400000);
+    var week = S.log.filter(function (l) { return (new Date() - new Date(l.date + 'T12:00:00')) / 86400000 < 7; });
+    var activeDays = {}; S.log.forEach(function (l) { activeDays[l.date] = 1; });
+    var tables = CT.regions.filter(function (r) { return r.units.length; }).map(function (r) {
+      return '<h3>' + r.name + ' (' + r.subject + '): ' + masteredCount(r) + '/' + r.units.length + ' mastered' + (S.lanterns[r.id] ? ', lantern lit ' + S.lanterns[r.id] : '') + '</h3>' +
+        '<div class="table-wrap"><table><thead><tr><th>' + (r.words.unit === 'spell' ? 'Spell' : 'Skill') + '</th><th>Learnt</th><th>Practised</th><th>Best trial</th><th>Accuracy</th></tr></thead><tbody>' +
+        r.units.map(function (id) {
+          var s = us(id), acc = s.total ? Math.round(s.right / s.total * 100) + '% (' + s.total + ')' : '–';
+          return '<tr class="' + (s.mastered ? 'ok' : '') + '"><td>' + CT.units[id].title + '</td><td>' + (s.learn ? '✓' : '') + '</td><td>' + (s.tried ? '✓' : '') + '</td><td>' + (s.trials ? s.best + '/' + C.trialLength + (s.mastered ? ' ⭐' : '') : '–') + '</td><td>' + acc + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).join('');
+    var missed = Object.keys(S.missed).map(function (k) { return S.missed[k]; }).sort(function (a, b) { return b.total - a.total; });
+    var words = missed.filter(function (m) { return /^sp-/.test(m.unit); }).slice(0, 20);
+    var maths = missed.filter(function (m) { return /^nu-/.test(m.unit); }).slice(0, 9);
+    var voiceOpts = A.voices().map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === S.settings.voiceURI ? ' selected' : '') + '>' + esc(v.name) + ' (' + esc(v.lang) + ')</option>'; }).join('');
+    app.innerHTML = '<main class="screen parent-screen">' + topbar('map') + '<section class="panel parent">' +
+      '<h1>Parent corner</h1>' +
+      '<div class="stat-row"><div><b>' + S.level + '</b><span>hero level</span></div><div><b>' + Object.keys(activeDays).length + '</b><span>days played</span></div><div><b>' + week.length + '</b><span>sessions this week</span></div><div><b>' + (days > 0 ? days : 0) + '</b><span>days to NAPLAN window</span></div></div>' +
+      '<h2>Progress</h2>' + tables +
+      '<h2>Words to practise</h2>' + (words.length ? '<p class="small">Missed words, most often first. The number shows how many times. The daily quest brings these back until she gets them right.</p><div class="word-cloud">' +
+        words.map(function (m) { var label = m.item.indexOf(':') > -1 ? m.item.split(':')[0] : m.item; return '<span class="wc' + (m.n === 0 ? ' fixed' : '') + '">' + esc(label) + ' <small>×' + m.total + (m.n === 0 ? ' ✓' : '') + '</small></span>'; }).join('') + '</div>' : '<p class="small">No missed words yet.</p>') +
+      '<h2>Maths slips</h2>' + (maths.length ? '<div class="word-cloud">' + maths.map(function (m) { return '<span class="wc">' + CT.units[m.unit].title + ' <small>×' + m.total + '</small></span>'; }).join('') + '</div>' : '<p class="small">No maths slips yet.</p>') +
+      '<h2>Settings</h2><div class="settings">' +
+      '<label class="toggle"><input type="checkbox" id="setAuto"' + (S.settings.autoRead ? ' checked' : '') + '> Read questions aloud automatically</label>' +
+      '<label class="toggle"><input type="checkbox" id="setSound"' + (S.settings.sound ? ' checked' : '') + '> Sound effects</label>' +
+      '<label>Spelling dictation <select id="setSpell"><option value="auto"' + (S.settings.spellMode === 'auto' ? ' selected' : '') + '>Automatic (spoken if this device has a voice)</option><option value="listen"' + (S.settings.spellMode === 'listen' ? ' selected' : '') + '>Always spoken</option><option value="look"' + (S.settings.spellMode === 'look' ? ' selected' : '') + '>Look, cover, write (no sound)</option></select></label>' +
+      '<label>Voice <select id="setVoice"><option value="">Default</option>' + voiceOpts + '</select></label>' +
+      '<label>Speaking speed <input type="range" id="setRate" min="0.6" max="1.1" step="0.05" value="' + S.settings.rate + '"></label>' +
+      '<p class="small">This device has ' + (A.canSpeak() ? A.voices().length + ' English voice(s).' : 'no voices detected yet. If "Test voice" is silent, choose Look, cover, write.') + '</p>' +
+      '<button class="btn small" data-act="testVoice">Test voice</button></div>' +
+      '<h2>Move progress to another device</h2><p class="small">Progress is saved in this browser only. To continue on the laptop or tablet, copy this code there and load it.</p>' +
+      '<textarea id="saveCode" readonly rows="3"></textarea><div class="row"><button class="btn small" data-act="copySave">Copy save code</button></div>' +
+      '<textarea id="loadCode" rows="3" placeholder="Paste a save code here"></textarea><div class="row"><button class="btn small" data-act="loadSave">Load save code</button></div>' +
+      '<h2>Other</h2><div class="row wrap"><button class="btn small" data-act="changePin">Change PIN</button><button class="btn small" data-act="lockSite">Lock site on this device</button><button class="btn small danger" data-act="reset">Reset all progress</button></div>' +
+      '</section></main>';
+    document.getElementById('saveCode').value = exportCode();
+    function bind(id, ev, fn) { document.getElementById(id).addEventListener(ev, fn); }
+    bind('setAuto', 'change', function (e) { S.settings.autoRead = e.target.checked; save(); });
+    bind('setSound', 'change', function (e) { S.settings.sound = e.target.checked; applySettings(); save(); });
+    bind('setSpell', 'change', function (e) { S.settings.spellMode = e.target.value; save(); });
+    bind('setVoice', 'change', function (e) { S.settings.voiceURI = e.target.value || null; applySettings(); save(); });
+    bind('setRate', 'change', function (e) { S.settings.rate = +e.target.value; applySettings(); save(); });
+  }
+  function exportCode() { try { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))); } catch (e) { return ''; } }
+  function importCode(code) {
+    try { var d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (!d || !d.v) throw 0; S = Object.assign(fresh(), d); save(); applySettings(); return true; } catch (e) { return false; }
+  }
+
+  /* ================= Actions ================= */
+  var ACT = {
+    draft: function (el) { var k = el.dataset.k, v = el.dataset.v; draft[k] = v; renderCreate(); },
+    draftStep: function (el) { draft.step = +el.dataset.v; renderCreate(); },
+    createDone: function () {
+      S.hero = { name: draft.name, skin: draft.skin, hair: draft.hair, hairStyle: draft.hairStyle, cloak: draft.cloak };
+      S.dragon = { color: draft.egg, hatched: false, name: '' }; save(); introPage = 0; render();
+    },
+    introNext: function () { introPage++; renderIntro(); },
+    introDone: function () { S.introSeen = true; save(); go('map'); },
+    say: function (el) { say(el.dataset.say); },
+    region: function (el) {
+      var r = region(el.dataset.id);
+      if (r.comingSoon) { modal('<h2>' + r.name + '</h2><p>' + r.blurb + '</p><button class="btn primary" data-act="close">OK</button>'); say(r.blurb); return; }
+      go('region', { id: r.id });
+    },
+    map: function () { go('map'); },
+    'back-region': function () { var uid = view.id, r = regionOf(uid); go('region', { id: r.id }); setTimeout(function () { openUnit(uid); }, 0); },
+    unit: function (el) {
+      var id = el.dataset.id, r = regionOf(id), i = r.units.indexOf(id);
+      if (!unitOpen(r, i)) { toast('Master the ' + r.words.unit + ' before this one first.'); return; }
+      openUnit(id);
+    },
+    close: function () { closeModal(); },
+    learn: function (el) { go('learn', { id: el.dataset.id }); },
+    learnDone: function (el) { us(el.dataset.id).learn = true; save(); startSession('try', { unitId: el.dataset.id }); },
+    start: function (el) { if (el.disabled) return; startSession(el.dataset.mode, { unitId: el.dataset.id }); },
+    guardian: function (el) {
+      var r = region(el.dataset.id);
+      if (!guardianOpen(r)) { toast('Master every ' + r.words.unit + ' first.'); return; }
+      var txt = r.guardian + ' says: "Show me what you have learnt. Get ' + C.guardianPassMark + ' of ' + C.guardianLength + ' right and I will relight the lantern."';
+      modal('<div class="guardian-intro"><span class="g-icon">' + r.guardianIcon + '</span><p>' + speakBtn(txt) + ' ' + txt + '</p><div class="row center"><button class="btn ghost" data-act="close">Not yet</button><button class="btn primary" data-act="guardianGo" data-id="' + r.id + '">I\'m ready!</button></div></div>');
+      if (S.settings.autoRead) say(txt);
+    },
+    guardianGo: function (el) { startSession('guardian', { regionId: el.dataset.id }); },
+    daily: function () { startSession('daily', {}); },
+    choose: function (el) { if (el.disabled) return; submit(Q.qs[Q.i].options[+el.dataset.i], el); },
+    dictate: function () { var q = Q.qs[Q.i]; A.speak(q.dictate, Math.max(0.7, S.settings.rate - 0.1)); },
+    flash: function (el) {
+      var q = Q.qs[Q.i], box = document.getElementById('flashWord'), inp = document.getElementById('ans');
+      box.textContent = q.flash; el.disabled = true; clearTimeout(flashTimer);
+      flashTimer = setTimeout(function () { box.textContent = ''; el.disabled = false; el.textContent = '👀 Look again'; if (inp) { inp.disabled = false; inp.placeholder = ''; inp.focus(); document.querySelector('#ansForm button').disabled = false; } }, 2500);
+    },
+    next: function () { nextQuestion(); },
+    quit: function () {
+      modal('<h2>Leave this quest?</h2><p>You keep the gold and XP you have earned so far.</p><div class="row center"><button class="btn" data-act="close">Keep going</button><button class="btn primary" data-act="quitYes">Leave</button></div>');
+    },
+    quitYes: function () { var rid = Q && Q.regionId, md = Q && Q.mode; Q = null; if (md === 'daily' || !rid) go('map'); else go('region', { id: rid }); },
+    resultsBack: function () { var res = view.res; if (res.mode === 'daily') go('map'); else go('region', { id: Q.regionId }); },
+    shop: function () { go('shop'); },
+    buy: function (el) { buy(el.dataset.id); },
+    equip: function (el) { equip(el.dataset.id); },
+    treasures: function () { go('treasures'); },
+    parent: function () { parentOK = false; go('parent'); },
+    testVoice: function () { if (!A.speak('Hello! This is how I will read the spelling words. Rain. The rain made big puddles. Rain.')) toast('This browser has no speech.'); },
+    copySave: function () { var t = document.getElementById('saveCode'); t.select(); try { navigator.clipboard.writeText(t.value).then(function () { toast('Save code copied'); }, function () { document.execCommand('copy'); toast('Save code copied'); }); } catch (e) { document.execCommand('copy'); toast('Save code copied'); } },
+    loadSave: function () {
+      var v = document.getElementById('loadCode').value; if (!v.trim()) return;
+      modal('<h2>Replace progress on this device?</h2><p>The progress here will be replaced by the pasted save.</p><div class="row center"><button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="loadYes">Replace</button></div>');
+      ACT._pending = v;
+    },
+    loadYes: function () { if (importCode(ACT._pending)) { toast('Progress loaded'); parentOK = true; go('parent'); } else { closeModal(); toast('That code didn\'t work. Copy it again.'); } },
+    changePin: function () { S.pin = null; save(); parentOK = false; renderParent(); },
+    lockSite: function () { try { localStorage.removeItem(UNLOCK_KEY); } catch (e) { } parentOK = false; render(); },
+    reset: function () {
+      modal('<h2>Reset all progress?</h2><p>This deletes the hero, dragon, gold and all progress on this device. Type <b>RESET</b> to confirm.</p><input id="resetTxt" autocomplete="off"><div class="row center"><button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="resetYes">Delete everything</button></div>');
+    },
+    resetYes: function () {
+      if ((document.getElementById('resetTxt').value || '').trim() !== 'RESET') { toast('Type RESET to confirm'); return; }
+      S = fresh(); save(); applySettings(); parentOK = false; closeModal(); draft.step = 1; render();
+    }
+  };
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]'); if (!el) return;
+    if (el.closest('.modal-wrap') === null && document.querySelector('.modal-wrap') && !el.closest('.modal')) return;
+    A.unlock();
+    var f = ACT[el.dataset.act]; if (f) { if (el.tagName === 'BUTTON' && el.dataset.act !== 'choose') A.sfx('tap'); f(el, e); }
+  });
+  document.addEventListener('click', function (e) { if (e.target.classList && e.target.classList.contains('modal-wrap')) closeModal(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+  // Expose a tiny hook for automated testing (no effect on play)
+  window.LQ_DEBUG = { current: function () { return Q && Q.qs[Q.i]; }, state: function () { return S; } };
+  render();
+})();

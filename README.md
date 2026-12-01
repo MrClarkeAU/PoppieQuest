@@ -1,0 +1,53 @@
+# Quest for the Four Lanterns
+
+A fantasy RPG for Year 3 NAPLAN practice. The hero relights four lanterns by mastering spelling patterns (Spellbound Caves), maths skills (Number Peaks), and later reading (Storywood) and writing (Inkwell Tower).
+
+Plain HTML, CSS and JavaScript. No build step and no accounts. Progress is saved in the browser on each device.
+
+## Put it on GitHub Pages
+
+1. In this repository, go to **Settings → Pages**.
+2. Set **Source** to *Deploy from a branch*, choose `main` and `/ (root)`, then save.
+3. After a minute or two the site is live at `https://mrclarkeau.github.io/PoppieQuest/`.
+
+## Password
+
+- The default password is **lantern**. Change it before you share the link.
+- To change it, open `tools/set-password.html` in a browser, type the new password, and paste the line it gives you into `js/config.js`.
+- Each device stays unlocked after the first sign-in. To lock a device again, use **Parent corner → Lock site on this device**.
+- This is a front-door lock, not real security. The files in a public repository can still be read by anyone who goes looking. Keep personal details out of the code.
+
+## Parent corner
+
+Tap the ⚙ in the top-right corner and set a 4-digit PIN. The parent corner shows:
+
+- progress for every spell and skill
+- the words she misspells most (the daily quest brings these back until she gets them right)
+- read-aloud and voice settings
+- a save code for moving progress between the laptop and the tablet
+- a reset button
+
+## Amazon Fire Kids tablet
+
+1. In the Amazon Parent Dashboard, go to her profile and open **Settings → Fire Tablet Web Browser**.
+2. Add the site address under the hand-selected websites option.
+3. Open the site on the tablet once, then use the parent corner's **Test voice** button.
+   - If you hear the voice, spelling dictation works as normal.
+   - If it's silent, set **Spelling dictation** to *Look, cover, write*. She sees each word briefly and then writes it from memory.
+
+## How the game works
+
+- Every spell or skill has three steps: **Learn → Practise → Trial**.
+  - Practise gives a clue after a wrong answer, then a second try.
+  - The trial has no clues. She needs 6 out of 8 correct to pass and win a treasure.
+- In Number Peaks she can go straight from Learn to the Trial. **Hero mode** adds extra-hard questions for double gold.
+- When every unit in a region is mastered, the guardian's challenge opens. She needs 8 out of 10 correct to relight the lantern.
+- Her dragon egg hatches the first time she passes a trial, and the dragon grows wings at hero level 6.
+- Gold buys hats, cloaks and dragon accessories in the shop.
+- The daily quest mixes review questions with words she has missed before. It gives a bonus chest once a day.
+
+## Editing content
+
+- Spelling words: `js/data/spelling.js`. Each word is written as `"r[ai]n"`, with the brackets marking the pattern letters that get highlighted. Every example sentence must contain the word.
+- Maths questions: `js/data/numeracy.js`. These are generated fresh each time, so the practice never runs out.
+- Session lengths and pass marks: `js/config.js`.
