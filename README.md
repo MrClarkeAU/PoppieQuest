@@ -1,6 +1,11 @@
 # Quest for the Four Lanterns
 
-A fantasy RPG for Year 3 NAPLAN practice. The hero relights four lanterns by mastering spelling patterns (Spellbound Caves), maths skills (Number Peaks), and later reading (Storywood) and writing (Inkwell Tower).
+A fantasy RPG for Year 3 NAPLAN practice. The hero relights four lanterns by mastering:
+
+- **Spellbound Caves**: 14 spelling-pattern units
+- **Number Peaks**: 9 maths skills, with questions made fresh each time
+- **Storywood**: 8 reading strategies, each with two original passages
+- **Inkwell Tower**: 9 punctuation and grammar skills, plus a Writing Studio for practising stories and persuasive writing on paper
 
 Plain HTML, CSS and JavaScript. No build step and no accounts. Progress is saved in the browser on each device.
 
@@ -46,8 +51,34 @@ Tap the ⚙ in the top-right corner and set a 4-digit PIN. The parent corner sho
 - Gold buys hats, cloaks and dragon accessories in the shop.
 - The daily quest mixes review questions with words she has missed before. It gives a bonus chest once a day.
 
+## Writing Studio
+
+Inside Inkwell Tower she picks a story or persuasive task, then:
+
+1. Plans it on screen (or on paper).
+2. Starts a timer and writes on paper.
+3. Ticks a self-check list.
+
+Afterwards, open the parent corner, read the piece with her and give 1 to 3 stars. Each star gives her gold.
+
+## Natural voice (ElevenLabs)
+
+The game reads aloud with the browser's built-in voice. If you record clips with ElevenLabs, the game uses those instead, and falls back to the browser voice for anything without a clip (mainly maths questions).
+
+1. On your own computer, in this folder, check what would be recorded. This is free and sends nothing:
+   `node tools/make-audio.mjs --dry-run`
+2. Record a small test batch first:
+   `ELEVENLABS_API_KEY=your_key ELEVENLABS_VOICE_ID=voice_id node tools/make-audio.mjs --limit 10`
+3. When you're happy with the voice, run it again without `--limit` to record the rest.
+4. Open `audio/review.html` and listen. Re-record any bad clips with `--redo KEY1,KEY2`.
+5. Commit the `audio` folder and `js/audio-manifest.js`, then push.
+
+Your API key stays on your computer. Never put it in the repo. Record the clips once the content is final: if you change a word or sentence later, that clip needs recording again (the script only records what's missing).
+
 ## Editing content
 
 - Spelling words: `js/data/spelling.js`. Each word is written as `"r[ai]n"`, with the brackets marking the pattern letters that get highlighted. Every example sentence must contain the word.
 - Maths questions: `js/data/numeracy.js`. These are generated fresh each time, so the practice never runs out.
+- Reading passages and questions: `js/data/reading.js`
+- Grammar questions and writing prompts: `js/data/writing.js`
 - Session lengths and pass marks: `js/config.js`.

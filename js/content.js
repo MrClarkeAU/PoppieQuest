@@ -165,9 +165,53 @@
     return unit;
   }
 
+  /* ---------- Grammar and punctuation (fixed question bank) ---------- */
+  function makeGrammarUnit(def) {
+    var unit = { id: def.id, title: def.title, icon: def.icon, treasure: def.treasure, kind: 'grammar', def: def };
+    function q(it) {
+      var marks = it[3].every(function (o) { return o.length === 1; });
+      return {
+        type: 'choice', prompt: it[0], html: it[1] ? '<p class="sentence">' + it[1].replace('___', '<span class="blank">______</span>') + '</p>' : '',
+        say: it[0] + (it[1] ? ' ' + it[1].replace('___', 'blank') : ''),
+        options: marks ? it[3].slice() : shuffle(it[3]), keepOrder: marks, bigOptions: marks,
+        answer: it[2], hint: hintFor(it), explain: it[4], key: { unit: def.id, item: it[0] + '|' + it[1] }
+      };
+    }
+    function hintFor(it) { return U.stripTags(def.learn).split('. ')[0].replace(/\s+/g, ' ') + '.'; }
+    unit.items = def.items;
+    unit.buildSet = function (mode, n) { var pool = shuffle(def.items); while (pool.length < n) pool = pool.concat(shuffle(def.items)); return pool.slice(0, n).map(q); };
+    unit.randomQuestion = function () { return q(pick(def.items)); };
+    unit.questionForItem = function (item) { var it = def.items.find(function (x) { return x[0] + '|' + x[1] === item; }); return it ? q(it) : null; };
+    unit.learnHTML = function () { return def.learn; };
+    unit.examples = [];
+    return unit;
+  }
+
+  /* ---------- Reading (passages with questions) ---------- */
+  function makeReadingUnit(def) {
+    var unit = { id: def.id, title: def.title, icon: def.icon, treasure: def.treasure, kind: 'reading', def: def, fixedSets: true };
+    function q(p, it, pi, qi) {
+      return {
+        type: 'choice', prompt: it[0], html: '', say: it[0], options: shuffle(it[2]), answer: it[1], hint: it[3], explain: it[4],
+        passage: { title: p.title, html: p.html, type: p.type, id: def.id + ':' + pi }, key: { unit: def.id, item: pi + ':' + qi }, longOptions: true
+      };
+    }
+    unit.buildSet = function (mode) {
+      var pi = mode === 'try' ? 0 : 1, p = def.passages[pi];
+      return p.questions.map(function (it, qi) { return q(p, it, pi, qi); });
+    };
+    unit.randomQuestion = function () { var pi = rnd(0, def.passages.length - 1), p = def.passages[pi], qi = rnd(0, p.questions.length - 1); return q(p, p.questions[qi], pi, qi); };
+    unit.questionForItem = function (item) { var a = item.split(':'), p = def.passages[+a[0]]; return p && p.questions[+a[1]] ? q(p, p.questions[+a[1]], +a[0], +a[1]) : null; };
+    unit.learnHTML = function () { return def.learn; };
+    unit.examples = [];
+    return unit;
+  }
+
   var units = {};
   var spellIds = window.LQ_SPELLING.map(function (d) { var u = makeSpellingUnit(d); units[u.id] = u; return u.id; });
   var numIds = window.LQ_NUMERACY.map(function (d) { var u = makeNumeracyUnit(d); units[u.id] = u; return u.id; });
+  var readIds = window.LQ_READING.map(function (d) { var u = makeReadingUnit(d); units[u.id] = u; return u.id; });
+  var gramIds = window.LQ_GRAMMAR.map(function (d) { var u = makeGrammarUnit(d); units[u.id] = u; return u.id; });
 
   var regions = [
     { id: 'spell', name: 'Spellbound Caves', subject: 'Spelling', color: '#2BA79A', lanternColor: '#5FE0D0',
@@ -178,13 +222,46 @@
       guardian: 'Grumbold the Mountain Troll', guardianIcon: '🧌', units: numIds, fastTrack: true,
       blurb: 'Each mountain path has a number puzzle. Clear them all, and Grumbold the Mountain Troll will relight the golden lantern.',
       words: { unit: 'skill', learn: 'Learn the skill', try: 'Practise', trial: 'Take the trial' } },
-    { id: 'read', name: 'Storywood', subject: 'Reading', color: '#4E9A52', lanternColor: '#9BE38F', comingSoon: true,
-      guardian: 'Willowmere the Tree Spirit', guardianIcon: '🌳', units: [],
-      blurb: 'The trees of Storywood whisper tales. The path is still overgrown, but it will open soon.' },
-    { id: 'write', name: 'Inkwell Tower', subject: 'Writing', color: '#D9668B', lanternColor: '#FF9EBB', comingSoon: true,
-      guardian: 'Lady Quillfeather', guardianIcon: '🪶', units: [],
-      blurb: 'At the top of Inkwell Tower, Lady Quillfeather trains young writers. The door opens soon.' }
+    { id: 'read', name: 'Storywood', subject: 'Reading', color: '#4E9A52', lanternColor: '#9BE38F',
+      guardian: 'Willowmere the Tree Spirit', guardianIcon: '🌳', units: readIds, fastTrack: false,
+      blurb: 'The trees of Storywood whisper tales. Read their stories carefully, and Willowmere the Tree Spirit will relight the green lantern.',
+      words: { unit: 'story path', learn: 'Learn the reading trick', try: 'Practise with a story', trial: 'Take the reading trial' } },
+    { id: 'write', name: 'Inkwell Tower', subject: 'Writing and grammar', color: '#D9668B', lanternColor: '#FF9EBB',
+      guardian: 'Lady Quillfeather', guardianIcon: '🪶', units: gramIds, fastTrack: false, studio: true,
+      blurb: 'At the top of Inkwell Tower, Lady Quillfeather trains young writers. Master every punctuation and grammar skill, and she will relight the rose lantern. Visit the Writing Studio to practise writing on paper.',
+      words: { unit: 'skill', learn: 'Learn the skill', try: 'Practise', trial: 'Take the trial' } }
   ];
 
-  window.LQ_CONTENT = { regions: regions, units: units, helpers: { parse: parse, hl: hl, blankIn: blankIn } };
+  var intro = [
+    'Long ago, four great lanterns lit up the land of Emberfall. Their light kept everyone safe and happy.',
+    'One stormy night, a great wind blew all four lanterns out. Now the land is growing dark.',
+    'The four guardians of Emberfall will only relight a lantern for a hero who proves their skill. That hero is you! And your dragon egg is ready to help.'
+  ];
+  function guardianLine(r) {
+    var C = window.LQ_CONFIG;
+    return r.guardian + ' says: "Show me what you have learnt. Get ' + C.guardianPassMark + ' of ' + C.guardianLength + ' right and I will relight the lantern."';
+  }
+  function passageText(p) { return p.title + '. ' + U.stripTags(p.html.replace(/<\/(p|li|h4)>/g, '. ')).replace(/\.\s*\./g, '.').replace(/\s+/g, ' ').trim(); }
+
+  /* Every fixed sentence the game reads aloud. tools/make-audio.mjs records these with ElevenLabs. */
+  function speakables() {
+    var out = [];
+    function add(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); if (t && out.indexOf(t) < 0) out.push(t); }
+    intro.forEach(add);
+    regions.forEach(function (r) { add(r.blurb); if (r.units.length) add(guardianLine(r)); });
+    ['narrative', 'persuasive'].forEach(function (k) { (window.LQ_WRITING[k] || []).forEach(function (p) { add(p.text); }); });
+    Object.keys(units).forEach(function (id) {
+      var u = units[id];
+      add(U.stripTags(u.learnHTML()));
+      u.examples.forEach(function (e) { add(e.say); });
+      if (u.kind === 'spelling') {
+        if (u.items) u.items.forEach(function (it) { add(it[0].replace('___', it[1])); });
+        else u.words.forEach(function (w) { add(w.word + '. ' + w.sentence + ' ' + w.word + '.'); });
+      }
+      if (u.kind === 'reading') u.def.passages.forEach(function (p) { add(passageText(p)); });
+    });
+    return out;
+  }
+
+  window.LQ_CONTENT = { regions: regions, units: units, intro: intro, guardianLine: guardianLine, passageText: passageText, speakables: speakables, writing: window.LQ_WRITING, helpers: { parse: parse, hl: hl, blankIn: blankIn } };
 })();

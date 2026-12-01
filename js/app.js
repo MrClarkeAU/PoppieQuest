@@ -10,7 +10,7 @@
     return {
       v: 1, hero: null, dragon: null, xp: 0, level: 1, gold: 0,
       units: {}, lanterns: {}, missed: {}, owned: [], equip: { hat: null, dacc: [] },
-      daily: { last: null, days: [] }, log: [], introSeen: false, pin: null,
+      daily: { last: null, days: [] }, log: [], writing: [], introSeen: false, pin: null,
       settings: { autoRead: true, sound: true, rate: 0.9, voiceURI: null, spellMode: 'auto' },
       created: U.today()
     };
@@ -98,14 +98,14 @@
 
   /* ================= Router ================= */
   var view = { name: 'map' };
-  function go(name, data) { A.stop(); closeModal(); document.querySelectorAll('.confetti, .float-reward, .toast').forEach(function (x) { x.remove(); }); view = Object.assign({ name: name }, data || {}); render(); window.scrollTo(0, 0); }
+  function go(name, data) { A.stop(); closeModal(); clearInterval(writeTimer); document.querySelectorAll('.confetti, .float-reward, .toast').forEach(function (x) { x.remove(); }); view = Object.assign({ name: name }, data || {}); render(); window.scrollTo(0, 0); }
   function render() {
     var unlocked = false;
     try { unlocked = localStorage.getItem(UNLOCK_KEY) === C.passwordHash; } catch (e) { }
     if (!unlocked) return renderGate();
     if (!S.hero) return renderCreate();
     if (!S.introSeen) return renderIntro();
-    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent }[view.name] || renderMap;
+    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent, studio: renderStudio, write: renderWrite }[view.name] || renderMap;
     f();
   }
 
@@ -164,11 +164,7 @@
   }
 
   /* ================= Intro ================= */
-  var INTRO = [
-    'Long ago, four great lanterns lit up the land of Emberfall. Their light kept everyone safe and happy.',
-    'One stormy night, a great wind blew all four lanterns out. Now the land is growing dark.',
-    'The four guardians of Emberfall will only relight a lantern for a hero who proves their skill. That hero is you! And your dragon egg is ready to help.'
-  ];
+  var INTRO = CT.intro;
   var introPage = 0;
   function renderIntro() {
     var t = INTRO[introPage];
@@ -186,9 +182,12 @@
     if (!S.dragon.hatched) return 'Pass your first trial and I\'ll hatch! I can feel it! 🥚';
     var dueDaily = S.daily.last !== U.today();
     if (dueDaily && Math.random() < 0.5) return 'There\'s a daily quest waiting! It has a treasure chest at the end.';
-    var sp = region('spell'), i = sp.units.findIndex(function (id) { return !us(id).mastered; });
-    if (i > -1) return 'Next spell to learn: ' + CT.units[sp.units[i]].title + '.';
-    return 'You\'re amazing, ' + heroName() + '! Let\'s explore the Number Peaks.';
+    var open = CT.regions.filter(function (r) { return r.units.length && !S.lanterns[r.id]; });
+    if (!open.length) return 'All four lanterns shine! You\'re a true hero, ' + heroName() + '. Keep practising to earn more gold!';
+    var r = open.indexOf(region('spell')) > -1 && Math.random() < 0.5 ? region('spell') : pick(open);
+    var i = r.units.findIndex(function (id) { return !us(id).mastered; });
+    if (i > -1) { var t = CT.units[r.units[i]].title; return 'In ' + r.name + ', next up: ' + t + (/[.?!]$/.test(t) ? '' : '.'); }
+    return r.guardian + ' is waiting for you in ' + r.name + '!';
   }
   function renderMap() {
     var regs = CT.regions.map(function (r) { return Object.assign({}, r, { lit: !!S.lanterns[r.id] }); });
@@ -227,6 +226,7 @@
       '<span class="node-sub">' + (lit ? 'You did it. Replay any time for gold.' : gOpen ? 'Pass the final challenge to relight the lantern' : 'Master every ' + r.words.unit + ' to face the guardian') + '</span></span></button></li>';
     app.innerHTML = '<main class="screen region-screen" style="--region:' + r.color + '">' + topbar('map') +
       '<section class="region-head"><h1>' + r.name + '</h1><p>' + speakBtn(r.blurb) + ' ' + r.blurb + '</p><div class="progress-line"><span style="width:' + Math.round(done / r.units.length * 100) + '%"></span></div><p class="small">' + done + ' of ' + r.units.length + ' ' + r.words.unit + 's mastered</p></section>' +
+      (r.studio ? '<div class="row center"><button class="btn big gold" data-act="studio">✍️ Writing Studio</button></div>' : '') +
       '<ol class="path">' + nodes + '</ol></main>';
     var nx = app.querySelector('.node.next'); if (nx) setTimeout(function () { nx.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 200);
   }
@@ -301,12 +301,13 @@
   function renderQuiz() {
     if (!Q) return go('map');
     var q = Q.qs[Q.i], r = region(Q.regionId) || region('spell');
-    var lookMode = q.listen && spellMode() === 'look';
+    var lookMode = q.listen && (S.settings.spellMode === 'look' || (S.settings.spellMode === 'auto' && !A.canSpeak() && !A.hasFile(q.dictate)));
     var dots = Q.qs.map(function (_, i) { return '<span class="dot' + (i < Q.i ? ' done' : i === Q.i ? ' now' : '') + '"></span>'; }).join('');
     var answer;
     if (q.type === 'choice') {
       var opts = q.options;
-      answer = '<div class="choices' + (opts.length > 3 || q.fmt === 'frac' ? ' grid2' : '') + '">' + opts.map(function (o, i) {
+      var longOpt = q.longOptions || opts.some(function (o) { return o.length > 26; });
+      answer = '<div class="choices' + (q.bigOptions ? ' marks' : (!longOpt && (opts.length > 3 || q.fmt === 'frac')) ? ' grid2' : '') + (longOpt ? ' long' : '') + '">' + opts.map(function (o, i) {
         var label = q.fmt === 'frac' && /^\d+\/\d+$/.test(o) ? '<span class="frac"><span>' + o.split('/')[0] + '</span><span>' + o.split('/')[1] + '</span></span>' : esc(o);
         return '<button class="choice" data-act="choose" data-i="' + i + '">' + label + '</button>';
       }).join('') + '</div>';
@@ -321,15 +322,24 @@
         ? '<div class="listen"><button class="btn big" data-act="flash">👀 Look at the word</button><div id="flashWord" class="flash-word" aria-live="polite"></div><p class="small">Look, cover, then write it from memory.</p></div>'
         : '<div class="listen"><button class="btn big listen-btn" data-act="dictate">🔊 Hear the word</button></div>';
     }
-    app.innerHTML = '<main class="screen quiz-screen" style="--region:' + r.color + '">' +
+    var passage = '';
+    if (q.passage) {
+      var canHear = Q.mode === 'try';
+      passage = '<section class="panel passage" aria-label="Text to read"><div class="passage-head"><h3>' + q.passage.title + '</h3>' + (canHear ? speakBtn(CT.passageText(q.passage), 'Read the text aloud') : '') + '</div>' +
+        '<div class="passage-body type-' + q.passage.type + '">' + q.passage.html + '</div>' + (canHear ? '' : '<p class="small">Read it yourself, like in the real test.</p>') + '</section>';
+    }
+    app.innerHTML = '<main class="screen quiz-screen' + (q.passage ? ' reading' : '') + '" style="--region:' + r.color + '">' +
       '<header class="quiz-top"><button class="btn small ghost" data-act="quit">✕ Leave</button><div class="dots" aria-label="Question ' + (Q.i + 1) + ' of ' + Q.qs.length + '">' + dots + '</div><span class="mode-tag">' + MODE_LABEL[Q.mode] + '</span></header>' +
-      '<div class="quiz-stage"><section class="panel q-card">' +
+      '<div class="quiz-stage' + (q.passage ? ' with-passage' : '') + '">' + passage + '<section class="panel q-card">' +
       (q.review ? '<p class="review-tag">Review: you found this one tricky before</p>' : '') +
       '<div class="q-prompt">' + (q.listen ? '' : speakBtn(q.say || (q.prompt + ' ' + U.stripTags(q.html)))) + '<h2>' + q.prompt + '</h2></div>' +
       listenBox + '<div class="q-visual">' + (q.html || '') + '</div>' +
       '<div class="q-answer">' + answer + '</div><div class="q-feedback" id="fb" aria-live="polite"></div></section>' +
-      '<aside class="buddy quiz-buddy"><div class="bubble" id="buddyTalk">' + (Q.i === 0 ? 'Let\'s go, ' + heroName() + '!' : 'You can do it!') + '</div>' + ART.dragon(dragonData(), 'bob') + '</aside></div></main>';
+      (q.passage ? '<div id="buddyTalk" hidden></div>' : '') + '<aside class="buddy quiz-buddy"' + (q.passage ? ' hidden' : '') + '><div class="bubble" id="' + (q.passage ? 'buddyTalk2' : 'buddyTalk') + '">' + (Q.i === 0 ? 'Let\'s go, ' + heroName() + '!' : 'You can do it!') + '</div>' + ART.dragon(dragonData(), 'bob') + '</aside></div></main>';
     Q.answered = false; Q.firstTry = true;
+    var pb = app.querySelector('.passage-body');
+    if (pb && Q.passageScroll && Q.passageScroll.id === q.passage.id) pb.scrollTop = Q.passageScroll.top;
+    if (pb) pb.addEventListener('scroll', function () { Q.passageScroll = { id: q.passage.id, top: pb.scrollTop }; });
     var form = document.getElementById('ansForm');
     if (form) {
       form.addEventListener('submit', function (e) { e.preventDefault(); var v = document.getElementById('ans').value; if (v.trim()) submit(v); });
@@ -389,7 +399,7 @@
   function bumpUnit(q, ok) { if (!q.key) return; var s = us(q.key.unit); s.total++; if (ok) s.right++; }
   function nextBtn() { return '<button class="btn primary big next-btn" data-act="next">' + (Q.i === Q.qs.length - 1 ? 'Finish' : 'Next') + '</button>'; }
   function focusNext() { setTimeout(function () { var b = document.querySelector('.next-btn'); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, 60); }
-  function nextQuestion() { if (Q.i < Q.qs.length - 1) { Q.i++; renderQuiz(); window.scrollTo(0, 0); } else finishSession(); }
+  function nextQuestion() { document.querySelectorAll('.float-reward').forEach(function (x) { x.remove(); }); if (Q.i < Q.qs.length - 1) { Q.i++; renderQuiz(); window.scrollTo(0, 0); } else finishSession(); }
 
   /* ================= Results ================= */
   var moments = [];
@@ -400,7 +410,7 @@
     if (Q.mode === 'try') { s.tried = true; res.extraGold = 5; }
     if (Q.mode === 'trial') {
       s.trials++; s.best = Math.max(s.best, Q.right);
-      res.passed = Q.right >= C.trialPassMark; res.need = C.trialPassMark;
+      res.need = Math.ceil(Q.qs.length * C.trialPassMark / C.trialLength); res.passed = Q.right >= res.need;
       if (res.passed && !s.mastered) {
         s.mastered = true; s.tried = true; res.treasure = CT.units[Q.unitId].treasure; res.extraGold = 20;
         if (!S.dragon.hatched) moments.push('hatch');
@@ -421,7 +431,7 @@
     }
     S.gold += res.extraGold; res.gold += res.extraGold;
     var lvl0 = S.level; var bonusUps = addXP(res.passed ? 20 : 5); Q.ups += bonusUps;
-    if (Q.ups > 0) moments.unshift('level');
+    if (Q.ups > 0) moments.push('level');
     var hadStage = res.hadStage = dragonStage();
     logSession({ mode: Q.mode, unit: Q.unitId || Q.regionId, right: Q.right, total: Q.qs.length });
     save();
@@ -526,7 +536,9 @@
     var lanterns = '<div class="lantern-row">' + CT.regions.map(function (r) {
       return '<div><svg viewBox="-50 -50 100 100">' + ART.lantern(r.lanternColor, !!S.lanterns[r.id], 0, 0, 1) + '</svg><small>' + r.name + '</small></div>';
     }).join('') + '</div>';
-    app.innerHTML = '<main class="screen treasures-screen">' + topbar('map') + '<section class="panel"><h1>Treasure chest</h1>' + lanterns + html + '</section></main>';
+    var pieces = S.writing || [], stars = pieces.reduce(function (a, w) { return a + (w.stars || 0); }, 0);
+    var writing = '<section class="treasure-region" style="--region:#D9668B"><h2>Writing Studio</h2><p>' + (pieces.length ? '✍️ ' + pieces.length + ' piece' + (pieces.length > 1 ? 's' : '') + ' written, ⭐ ' + stars + ' stars from your grown-up' : 'Visit the Writing Studio in Inkwell Tower to start writing.') + '</p></section>';
+    app.innerHTML = '<main class="screen treasures-screen">' + topbar('map') + '<section class="panel"><h1>Treasure chest</h1>' + lanterns + html + writing + '</section></main>';
   }
 
   /* ================= Parent corner ================= */
@@ -555,7 +567,7 @@
         '<div class="table-wrap"><table><thead><tr><th>' + (r.words.unit === 'spell' ? 'Spell' : 'Skill') + '</th><th>Learnt</th><th>Practised</th><th>Best trial</th><th>Accuracy</th></tr></thead><tbody>' +
         r.units.map(function (id) {
           var s = us(id), acc = s.total ? Math.round(s.right / s.total * 100) + '% (' + s.total + ')' : '–';
-          return '<tr class="' + (s.mastered ? 'ok' : '') + '"><td>' + CT.units[id].title + '</td><td>' + (s.learn ? '✓' : '') + '</td><td>' + (s.tried ? '✓' : '') + '</td><td>' + (s.trials ? s.best + '/' + C.trialLength + (s.mastered ? ' ⭐' : '') : '–') + '</td><td>' + acc + '</td></tr>';
+          return '<tr class="' + (s.mastered ? 'ok' : '') + '"><td>' + CT.units[id].title + '</td><td>' + (s.learn ? '✓' : '') + '</td><td>' + (s.tried ? '✓' : '') + '</td><td>' + (s.trials ? s.best + '/' + (CT.units[id].fixedSets ? CT.units[id].def.passages[1].questions.length : C.trialLength) + (s.mastered ? ' ⭐' : '') : '–') + '</td><td>' + acc + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }).join('');
     var missed = Object.keys(S.missed).map(function (k) { return S.missed[k]; }).sort(function (a, b) { return b.total - a.total; });
@@ -569,6 +581,11 @@
       '<h2>Words to practise</h2>' + (words.length ? '<p class="small">Missed words, most often first. The number shows how many times. The daily quest brings these back until she gets them right.</p><div class="word-cloud">' +
         words.map(function (m) { var label = m.item.indexOf(':') > -1 ? m.item.split(':')[0] : m.item; return '<span class="wc' + (m.n === 0 ? ' fixed' : '') + '">' + esc(label) + ' <small>×' + m.total + (m.n === 0 ? ' ✓' : '') + '</small></span>'; }).join('') + '</div>' : '<p class="small">No missed words yet.</p>') +
       '<h2>Maths slips</h2>' + (maths.length ? '<div class="word-cloud">' + maths.map(function (m) { return '<span class="wc">' + CT.units[m.unit].title + ' <small>×' + m.total + '</small></span>'; }).join('') + '</div>' : '<p class="small">No maths slips yet.</p>') +
+      '<h2>Writing pieces</h2>' + (S.writing.length ? '<p class="small">Read each piece with her, then give 1 to 3 stars. Each new star gives her 5 gold.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Prompt</th><th>Self-check</th><th>Your stars</th></tr></thead><tbody>' +
+        S.writing.map(function (w, i) { return { w: w, i: i }; }).reverse().map(function (o) {
+          var w = o.w; return '<tr><td>' + w.date + '</td><td>' + esc(w.title) + ' <small>(' + (w.kind === 'narrative' ? 'story' : 'persuasive') + ')</small></td><td>' + w.ticks + '/' + w.total + '</td><td class="stars">' +
+            [1, 2, 3].map(function (n) { return '<button class="star' + (w.stars >= n ? ' on' : '') + '" data-act="star" data-i="' + o.i + '" data-n="' + n + '" aria-label="' + n + ' stars">★</button>'; }).join('') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="small">No writing pieces yet. They appear here after she finishes one in the Writing Studio.</p>') +
       '<h2>Settings</h2><div class="settings">' +
       '<label class="toggle"><input type="checkbox" id="setAuto"' + (S.settings.autoRead ? ' checked' : '') + '> Read questions aloud automatically</label>' +
       '<label class="toggle"><input type="checkbox" id="setSound"' + (S.settings.sound ? ' checked' : '') + '> Sound effects</label>' +
@@ -593,6 +610,64 @@
   function exportCode() { try { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))); } catch (e) { return ''; } }
   function importCode(code) {
     try { var d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (!d || !d.v) throw 0; S = Object.assign(fresh(), d); save(); applySettings(); return true; } catch (e) { return false; }
+  }
+
+  /* ================= Writing Studio ================= */
+  var W = CT.writing, writeTimer = null, wDraft = null;
+  function renderStudio() {
+    var tab = view.tab || 'narrative';
+    var list = W[tab].map(function (p) {
+      var done = S.writing.filter(function (w) { return w.id === p.id; });
+      var best = done.reduce(function (a, w) { return Math.max(a, w.stars || 0); }, 0);
+      return '<li><button class="prompt-card" data-act="pickPrompt" data-kind="' + tab + '" data-id="' + p.id + '"><span class="pc-icon">' + p.icon + '</span><span class="pc-title">' + p.title + '</span>' +
+        (done.length ? '<span class="pc-done">Written' + (done.length > 1 ? ' ' + done.length + ' times' : '') + ' ' + '⭐'.repeat(best) + '</span>' : '<span class="pc-new">New</span>') + '</button></li>';
+    }).join('');
+    app.innerHTML = '<main class="screen studio-screen" style="--region:#D9668B">' + topbar('back-tower') +
+      '<section class="panel"><div class="studio-head"><span class="g-icon">🪶</span><div><h1>The Writing Studio</h1><p>Lady Quillfeather says: "Choose a writing task. Plan it, write it on paper, then check it. A grown-up will give you stars!"</p></div></div>' +
+      '<div class="tabs" role="tablist"><button class="btn' + (tab === 'narrative' ? ' on' : '') + '" data-act="studioTab" data-tab="narrative" role="tab">📖 Stories</button><button class="btn' + (tab === 'persuasive' ? ' on' : '') + '" data-act="studioTab" data-tab="persuasive" role="tab">📣 Persuasive</button></div>' +
+      '<p class="small">' + (tab === 'narrative' ? 'A story entertains the reader. It has characters, a setting, a problem and an ending.' : 'Persuasive writing tries to convince the reader to agree with your opinion.') + '</p>' +
+      '<ul class="prompt-grid">' + list + '</ul></section></main>';
+  }
+  function promptById(kind, id) { return W[kind].find(function (p) { return p.id === id; }); }
+  function renderWrite() {
+    if (!wDraft) return go('studio');
+    var d = wDraft, p = promptById(d.kind, d.id), steps = ['prompt', 'plan', 'write', 'check'];
+    var stepper = '<ol class="stepper">' + ['Read the task', 'Plan', 'Write', 'Check'].map(function (t, i) { return '<li class="' + (steps.indexOf(d.step) === i ? 'now' : steps.indexOf(d.step) > i ? 'done' : '') + '">' + t + '</li>'; }).join('') + '</ol>';
+    var body = '';
+    if (d.step === 'prompt') {
+      body = '<div class="task-card"><span class="task-icon">' + p.icon + '</span><h2>' + p.title + '</h2><p class="task-text">' + speakBtn(p.text) + ' ' + p.text + '</p></div>' +
+        '<p>' + (d.kind === 'narrative' ? 'Write a <b>story</b> for this task.' : 'Write a <b>persuasive</b> text. Decide what you think first!') + '</p>' +
+        '<div class="row end"><button class="btn big primary" data-act="wStep" data-step="plan">Start planning</button></div>';
+    } else if (d.step === 'plan') {
+      body = '<p>Jot down a few words for each part. Short notes are fine! You can also plan on paper.</p><div class="planner">' +
+        W.planners[d.kind].map(function (b, i) { return '<label class="plan-box"><b>' + b[0] + '</b><span>' + b[1] + '</span><textarea data-plan="' + i + '" rows="2">' + esc(d.plan[i] || '') + '</textarea></label>'; }).join('') + '</div>' +
+        '<div class="row end"><button class="btn ghost" data-act="wStep" data-step="prompt">Back</button><button class="btn big primary" data-act="wStep" data-step="write">Ready to write</button></div>';
+    } else if (d.step === 'write') {
+      var planNotes = W.planners[d.kind].map(function (b, i) { return d.plan[i] ? '<li><b>' + b[0] + ':</b> ' + esc(d.plan[i]) + '</li>' : ''; }).join('');
+      var fresh = d.left === d.total;
+      body = '<div class="write-grid"><div class="timer-box"><div class="timer" id="timer">' + fmtTime(d.left) + '</div>' +
+        (d.running ? '<button class="btn" data-act="wPause">⏸ Pause</button>'
+          : (fresh ? '<div class="seg center">' + [10, 20, 30, 40].map(function (m) { return '<button class="btn small' + (d.total === m * 60 ? ' on' : '') + '" data-act="wMins" data-m="' + m + '">' + m + ' min</button>'; }).join('') + '</div>' : '') +
+            '<button class="btn big primary" data-act="wStart">▶ ' + (fresh ? 'Start the timer' : 'Keep going') + '</button>') +
+        '<p class="small">Write on paper with a pencil. Take your time and do your best.</p></div>' +
+        '<div class="write-notes"><h3>' + p.icon + ' ' + p.title + '</h3><p>' + p.text + '</p>' + (planNotes ? '<h3>My plan</h3><ul>' + planNotes + '</ul>' : '') + '</div></div>' +
+        '<div class="row end"><button class="btn ghost" data-act="wStep" data-step="plan">Back to plan</button><button class="btn big primary" data-act="wStep" data-step="check">I\'ve finished writing</button></div>';
+    } else {
+      body = '<p>Read your writing again. Tick each one you can honestly say yes to. If you can\'t tick one yet, go back and fix it!</p><ul class="checklist">' +
+        W.checklists[d.kind].map(function (c, i) { return '<li><label><input type="checkbox" data-check="' + i + '"' + (d.ticks[i] ? ' checked' : '') + '> ' + c + '</label></li>'; }).join('') + '</ul>' +
+        '<div class="row end"><button class="btn ghost" data-act="wStep" data-step="write">Back</button><button class="btn big primary" data-act="wFinish">Finish</button></div>';
+    }
+    app.innerHTML = '<main class="screen write-screen" style="--region:#D9668B">' + topbar('studio') + '<section class="panel write-panel">' + stepper + body + '</section></main>';
+    app.querySelectorAll('[data-plan]').forEach(function (t) { t.addEventListener('input', function () { d.plan[+t.dataset.plan] = t.value; }); });
+    app.querySelectorAll('[data-check]').forEach(function (c) { c.addEventListener('change', function () { d.ticks[+c.dataset.check] = c.checked; }); });
+    if (d.step === 'prompt' && S.settings.autoRead && !d.readOnce) { d.readOnce = true; setTimeout(function () { say(p.text); }, 300); }
+  }
+  function fmtTime(sec) { return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  function tick() {
+    var d = wDraft; if (!d || !d.running) return;
+    d.left = Math.max(0, d.left - 1);
+    var el = document.getElementById('timer'); if (el) el.textContent = fmtTime(d.left);
+    if (d.left === 0) { clearInterval(writeTimer); d.running = false; A.sfx('level'); renderWrite(); toast('Time\'s up! Finish your sentence, then check your writing.'); }
   }
 
   /* ================= Actions ================= */
@@ -625,7 +700,7 @@
     guardian: function (el) {
       var r = region(el.dataset.id);
       if (!guardianOpen(r)) { toast('Master every ' + r.words.unit + ' first.'); return; }
-      var txt = r.guardian + ' says: "Show me what you have learnt. Get ' + C.guardianPassMark + ' of ' + C.guardianLength + ' right and I will relight the lantern."';
+      var txt = CT.guardianLine(r);
       modal('<div class="guardian-intro"><span class="g-icon">' + r.guardianIcon + '</span><p>' + speakBtn(txt) + ' ' + txt + '</p><div class="row center"><button class="btn ghost" data-act="close">Not yet</button><button class="btn primary" data-act="guardianGo" data-id="' + r.id + '">I\'m ready!</button></div></div>');
       if (S.settings.autoRead) say(txt);
     },
@@ -645,6 +720,27 @@
     quitYes: function () { var rid = Q && Q.regionId, md = Q && Q.mode; Q = null; if (md === 'daily' || !rid) go('map'); else go('region', { id: rid }); },
     resultsBack: function () { var res = view.res; if (res.mode === 'daily') go('map'); else go('region', { id: Q.regionId }); },
     shop: function () { go('shop'); },
+    studio: function () { go('studio', { tab: view.tab || (wDraft && wDraft.kind) || 'narrative' }); },
+    'back-tower': function () { go('region', { id: 'write' }); },
+    studioTab: function (el) { go('studio', { tab: el.dataset.tab }); },
+    pickPrompt: function (el) { wDraft = { kind: el.dataset.kind, id: el.dataset.id, step: 'prompt', plan: [], ticks: [], total: 20 * 60, left: 20 * 60, running: false }; go('write'); },
+    wStep: function (el) { if (wDraft.running) { clearInterval(writeTimer); wDraft.running = false; } wDraft.step = el.dataset.step; renderWrite(); window.scrollTo(0, 0); },
+    wMins: function (el) { wDraft.total = wDraft.left = +el.dataset.m * 60; renderWrite(); },
+    wStart: function () { wDraft.running = true; clearInterval(writeTimer); writeTimer = setInterval(tick, 1000); renderWrite(); },
+    wPause: function () { wDraft.running = false; clearInterval(writeTimer); renderWrite(); },
+    wFinish: function () {
+      var d = wDraft, p = promptById(d.kind, d.id), n = W.checklists[d.kind].length, ticks = d.ticks.filter(Boolean).length;
+      var gold = 10 + ticks * 2;
+      S.writing.push({ id: d.id, kind: d.kind, title: p.title, date: U.today(), ticks: ticks, total: n, stars: 0, plan: d.plan.filter(Boolean).slice(0, 5) });
+      S.gold += gold; var ups = addXP(30); logSession({ mode: 'writing', unit: d.id, right: ticks, total: n }); save();
+      A.sfx('level'); confetti(); var kind = d.kind; wDraft = null; view.tab = kind;
+      modal('<div class="guardian-intro"><span class="g-icon">🪶</span><h2>Wonderful writing!</h2><p>You earned <b>🪙 ' + gold + '</b> gold' + (ups ? ' and reached <b>level ' + S.level + '</b>' : '') + '.</p><p>Now show your writing to a grown-up. They can give you up to 3 stars, and each star is worth more gold!</p><button class="btn primary" data-act="studio">Back to the studio</button></div>');
+    },
+    star: function (el) {
+      var w = S.writing[+el.dataset.i], n = +el.dataset.n; if (!w) return;
+      var gain = Math.max(0, n - (w.stars || 0)) * 5; w.stars = n; S.gold += gain; save();
+      renderParent(); if (gain) toast('+' + gain + ' gold for her');
+    },
     buy: function (el) { buy(el.dataset.id); },
     equip: function (el) { equip(el.dataset.id); },
     treasures: function () { go('treasures'); },

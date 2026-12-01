@@ -23,7 +23,23 @@
 
   A.voices = function () { return voices; };
   A.canSpeak = function () { return hasAPI() && voices.length > 0; };
+  /* Pre-recorded clips (made with tools/make-audio.mjs) are used when they exist. */
+  var current = null;
+  function norm(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+  function keyFor(t) { return window.LQU.sha256(norm(t)).slice(0, 16); }
+  A.hasFile = function (text) { var m = window.LQ_AUDIO_FILES || {}; return !!m[keyFor(text)]; };
   A.speak = function (text, rate) {
+    if (!text) return false;
+    A.stop();
+    if (A.hasFile(text)) {
+      current = new Audio('audio/' + keyFor(text) + '.mp3');
+      var p = current.play();
+      if (p && p.catch) p.catch(function () { tts(text, rate); });
+      return true;
+    }
+    return tts(text, rate);
+  };
+  function tts(text, rate) {
     if (!hasAPI() || !text) return false;
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
@@ -32,7 +48,8 @@
     window.speechSynthesis.speak(u);
     return true;
   };
-  A.stop = function () { if (hasAPI()) window.speechSynthesis.cancel(); };
+  A.stop = function () { if (current) { try { current.pause(); } catch (e) { } current = null; } if (hasAPI()) window.speechSynthesis.cancel(); };
+  A.canSpeakOrFiles = function () { return A.canSpeak() || Object.keys(window.LQ_AUDIO_FILES || {}).length > 0; };
   A.setVoice = function (uri) { A.settings.voiceURI = uri; pickVoice(); };
 
   function ac() {
