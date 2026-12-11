@@ -24,6 +24,7 @@
     --limit N        Record at most N new clips (handy for a first test).
     --redo k1,k2     Re-record these clips (keys are shown on the review page).
     --only spelling  Only record spelling dictation (cheapest, and the most important).
+    --only tricky    Only record the Word Well (school tricky words).
 
   Environment:
     ELEVENLABS_API_KEY   required to record
@@ -46,7 +47,7 @@ const val = (name) => { const i = args.indexOf(name); return i > -1 ? args[i + 1
 const ctx = { window: {}, console };
 ctx.window.window = ctx.window;
 vm.createContext(ctx);
-for (const f of ['js/config.js', 'js/utils.js', 'js/art.js', 'js/data/spelling.js', 'js/data/numeracy.js', 'js/data/reading.js', 'js/data/writing.js', 'js/content.js']) {
+for (const f of ['js/config.js', 'js/utils.js', 'js/art.js', 'js/data/spelling.js', 'js/data/numeracy.js', 'js/data/reading.js', 'js/data/writing.js', 'js/data/tricky.js', 'js/content.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 }
 const CT = ctx.window.LQ_CONTENT;
@@ -54,7 +55,11 @@ const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
 const keyFor = (t) => crypto.createHash('sha256').update(norm(t), 'utf8').digest('hex').slice(0, 16);
 
 let texts = CT.speakables();
-if (val('--only') === 'spelling') {
+if (val('--only') === 'tricky') {
+  const t = [];
+  CT.tricky.words.forEach((w) => { t.push(w.dictate, w.word); });
+  texts = texts.filter((x) => t.includes(x));
+} else if (val('--only') === 'spelling') {
   const dict = [];
   Object.values(CT.units).filter((u) => u.kind === 'spelling').forEach((u) => {
     if (u.words) u.words.forEach((w) => dict.push(w.word + '. ' + w.sentence + ' ' + w.word + '.'));

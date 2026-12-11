@@ -10,9 +10,9 @@
     return {
       v: 1, hero: null, dragon: null, xp: 0, level: 1, gold: 0,
       units: {}, lanterns: {}, missed: {}, owned: [], equip: { hat: null, held: null, dacc: [], cloak: null, pattern: null, dskin: null },
-      home: { wall: 'wall-cream', bed: 'bed-basic' }, homeOwned: ['wall-cream', 'bed-basic'], stickers: {}, pendingRelight: null,
+      home: { wall: 'wall-cream', bed: 'bed-basic' }, homeOwned: ['wall-cream', 'bed-basic'], stickers: {}, pendingRelight: null, tricky: {},
       daily: { last: null, days: [] }, log: [], writing: [], introSeen: false, pin: null,
-      settings: { autoRead: true, sound: true, rate: 0.9, voiceURI: null, spellMode: 'auto' },
+      settings: { autoRead: true, sound: true, rate: 0.9, voiceURI: null, spellMode: 'auto', handwriting: true }, handwriting: 0,
       created: U.today()
     };
   }
@@ -68,6 +68,10 @@
     if (filled >= 5) award('decorator', got);
     CT.regions.forEach(function (r) { if (S.lanterns[r.id]) award('lantern-' + r.id, got); });
     if (litCount() >= 4) award('all-lanterns', got);
+    var twm = TW.words.filter(function (w) { return twBox(w.word) === 3; }).length;
+    if (Object.keys(S.tricky).length) award('tricky-first', got);
+    if (twm >= 10) award('tricky-10', got);
+    if (TW.words.length && twm >= TW.words.length) award('tricky-all', got);
     return got;
   }
   function stickerToasts(list) { list.forEach(function (st, i) { setTimeout(function () { toast('New sticker: ' + st.emoji + ' ' + st.name + '!'); A.sfx('coin'); }, 300 + i * 1900); }); }
@@ -122,7 +126,7 @@
     if (!unlocked) return renderGate();
     if (!S.hero) return renderCreate();
     if (!S.introSeen) return renderIntro();
-    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent, studio: renderStudio, write: renderWrite, home: renderHome, mirror: renderMirror }[view.name] || renderMap;
+    var f = { map: renderMap, region: renderRegion, learn: renderLearn, quiz: renderQuiz, results: renderResults, shop: renderShop, treasures: renderTreasures, parent: renderParent, studio: renderStudio, write: renderWrite, home: renderHome, mirror: renderMirror, tricky: renderTricky }[view.name] || renderMap;
     f();
   }
 
@@ -214,6 +218,8 @@
     var dueDaily = S.daily.last !== U.today();
     if (dueDaily && Math.random() < 0.5) return 'There\'s a daily quest waiting! It has a treasure chest at the end.';
     var open = CT.regions.filter(function (r) { return r.units.length && !S.lanterns[r.id]; });
+    var twToday = twTodayList().length;
+    if (twToday && Math.random() < 0.3) return 'The Word Well has ' + twToday + ' tricky word' + (twToday > 1 ? 's' : '') + ' ready for you today!';
     var clearing = open.filter(function (r) { var m = masteredCount(r); return m > 0 && m < r.units.length; });
     if (clearing.length && Math.random() < 0.35) { var cr = pick(clearing); return 'Look! The storm over ' + cr.name + ' is starting to clear. Keep going!'; }
     if (!litCount() && Math.random() < 0.25) return 'Brrr, it\'s stormy out there. Every spell and skill you master pushes the clouds away!';
@@ -232,6 +238,7 @@
       '<div class="buddy map-buddy"><div class="bubble">' + nextStepTip() + '</div>' + ART.dragon(dragonData(), 'bob') + '</div></div>' +
       '<nav class="map-actions">' +
       '<button class="btn big primary' + (dueDaily ? ' sparkle' : '') + '" data-act="daily">✨ Daily quest</button>' +
+      '<button class="btn big" data-act="tricky">🔤 Tricky words</button>' +
       '<button class="btn big" data-act="home">🏠 My house</button>' +
       '<button class="btn big" data-act="shop">🛍️ Shop</button>' +
       '<button class="btn big" data-act="treasures">🧰 Treasures</button>' +
@@ -323,6 +330,8 @@
         var k = q.prompt + q.answer; if (seen[k] && Object.keys(seen).length < 40) continue; seen[k] = 1; qs.push(q);
       }
       title = r.guardian + '\'s challenge';
+    } else if (mode === 'tricky') {
+      qs = shuffle(opts.words).map(TW.question); title = opts.title || 'Word Well';
     } else if (mode === 'daily') {
       var missed = Object.keys(S.missed).map(function (k) { return S.missed[k]; }).filter(function (m) { return m.n > 0 && CT.units[m.unit]; })
         .sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
@@ -335,10 +344,10 @@
       qs = shuffle(qs);
       title = 'Daily quest';
     }
-    Q = { stage0: dragonStage(), mode: mode, unitId: unitId, regionId: regionId, title: title, qs: qs, i: 0, right: 0, attempts: 0, gold: 0, xp: 0, ups: 0, answered: false, firstTry: true };
+    Q = { twGood: [], twMiss: [], stage0: dragonStage(), mode: mode, unitId: unitId, regionId: regionId, title: title, qs: qs, i: 0, right: 0, attempts: 0, gold: 0, xp: 0, ups: 0, answered: false, firstTry: true };
     go('quiz');
   }
-  var MODE_LABEL = { try: 'Practice', trial: 'Trial', stretch: 'Hero mode', guardian: 'Guardian challenge', daily: 'Daily quest' };
+  var MODE_LABEL = { tricky: 'Word Well', try: 'Practice', trial: 'Trial', stretch: 'Hero mode', guardian: 'Guardian challenge', daily: 'Daily quest' };
   var flashTimer = null;
   function renderQuiz() {
     if (!Q) return go('map');
@@ -401,7 +410,24 @@
     var q = Q.qs[Q.i], ok = isRight(q, given), fb = document.getElementById('fb'), talk = document.getElementById('buddyTalk');
     var hintsOn = Q.mode === 'try' || Q.mode === 'daily';
     var spell = q.key && /^sp-/.test(q.key.unit);
+    if (q.tricky && Q.firstTry) twResult(q.item.word, ok);
+    if (q.tricky && Q.firstTry && !ok) {
+      Q.firstTry = false; Q.twMiss.push(q.item);
+      A.sfx('wrong'); setPair('oops');
+      var ti = document.getElementById('ans'); ti.disabled = true; ti.classList.add('shake');
+      var fbBtn = document.querySelector('#ansForm button'); if (fbBtn) fbBtn.disabled = true;
+      fb.innerHTML = '<div class="fb hint"><b>Nearly! Look carefully:</b><p class="tw-look">' + q.item.html + '</p>' + (q.item.tip ? '<p>' + esc(q.item.tip) + '</p>' : '') + '</div>';
+      talk.textContent = 'Look at the tricky part. Then I\'ll hide it!';
+      setTimeout(function () {
+        if (!Q || Q.qs[Q.i] !== q) return;
+        fb.innerHTML = '<div class="fb hint"><b>Now spell it from memory.</b></div>';
+        ti.classList.remove('shake'); ti.value = ''; ti.disabled = false; if (fbBtn) fbBtn.disabled = false; ti.focus(); setPair('think');
+        talk.textContent = 'You can do it!';
+      }, 3200 + q.item.word.length * 150);
+      save(); return;
+    }
     if (ok) {
+      if (q.tricky && Q.firstTry) Q.twGood.push(q.item);
       Q.answered = true;
       var xp = Q.firstTry ? 10 : 5, gold = Q.firstTry ? (Q.mode === 'stretch' ? 4 : 2) : 1;
       if (Q.firstTry) Q.right++;
@@ -410,7 +436,9 @@
       A.sfx('correct'); setTimeout(function () { A.sfx('coin'); }, 180);
       if (btn) btn.classList.add('right');
       var inp = document.getElementById('ans'); if (inp) { inp.classList.add('right'); inp.disabled = true; }
-      fb.innerHTML = '<div class="fb good"><b>' + pick(spell ? SPELL_PRAISE : PRAISE) + '</b>' + (q.explain && !Q.firstTry ? '<p>' + q.explain + '</p>' : '') + '</div>' + nextBtn();
+      var pad = q.tricky && S.settings.handwriting !== false;
+      fb.innerHTML = '<div class="fb good"><b>' + pick(spell || q.tricky ? SPELL_PRAISE : PRAISE) + '</b>' + (q.explain && !Q.firstTry ? '<p>' + q.explain + '</p>' : '') + '</div>' + (pad ? padHTML(q.answer) : '') + nextBtn();
+      if (pad) setTimeout(function () { initPad(q.answer); }, 30);
       talk.textContent = pick(BUDDY_HAPPY); setPair('cheer');
       floatReward('+' + gold + ' 🪙', btn || inp);
       save(); focusNext();
@@ -443,6 +471,41 @@
   function focusNext() { setTimeout(function () { var b = document.querySelector('.next-btn'); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, 60); }
   function nextQuestion() { document.querySelectorAll('.float-reward').forEach(function (x) { x.remove(); }); if (Q.i < Q.qs.length - 1) { Q.i++; renderQuiz(); window.scrollTo(0, 0); } else finishSession(); }
 
+  /* ================= Handwriting pad (Word Well) ================= */
+  var hw = null;
+  function padHTML(word) {
+    return '<div class="hw"><p class="hw-title">✍️ Now write <b>' + esc(word) + '</b> with your finger or a stylus.</p><div class="hw-box"><canvas id="hwGuide"></canvas><canvas id="hwInk" aria-label="Writing space"></canvas></div>' +
+      '<div class="row center hw-tools"><button class="btn small" data-act="hwTrace">Show a dotted word to trace</button><button class="btn small" data-act="hwClear">Clear</button><button class="btn small gold" data-act="hwDone" disabled>I\'ve written it</button></div></div>';
+  }
+  function initPad(word) {
+    var box = document.querySelector('.hw-box'); if (!box) return;
+    var g = document.getElementById('hwGuide'), k = document.getElementById('hwInk'), dpr = window.devicePixelRatio || 1;
+    var w = box.clientWidth, h = box.clientHeight;
+    [g, k].forEach(function (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); });
+    hw = { word: word, g: g, k: k, w: w, h: h, trace: false, strokes: 0, done: false };
+    drawGuide();
+    var ctx = k.getContext('2d'), down = false, last = null;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2A1E3B'; ctx.fillStyle = '#2A1E3B'; ctx.lineWidth = Math.max(4, h / 34);
+    function pos(e) { var r = k.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+    k.addEventListener('pointerdown', function (e) { down = true; last = pos(e); try { k.setPointerCapture(e.pointerId); } catch (x) { } ctx.beginPath(); ctx.arc(last[0], last[1], ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill(); e.preventDefault(); });
+    k.addEventListener('pointermove', function (e) { if (!down) return; var p2 = pos(e); ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke(); last = p2; e.preventDefault(); });
+    function up() { if (!down) return; down = false; hw.strokes++; var b = document.querySelector('[data-act="hwDone"]'); if (b && !hw.done) b.disabled = false; }
+    k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
+  }
+  /* School-style lines: top line, dotted middle line, baseline, faint tail line. The dotted word sits on the same lines. */
+  function drawGuide() {
+    var c = hw.g.getContext('2d'), w = hw.w, h = hw.h, F = h * 0.56;
+    c.font = F + 'px Andika, Verdana, sans-serif';
+    var tw = c.measureText(hw.word).width;
+    if (tw > w * 0.9) { F = F * (w * 0.9) / tw; c.font = F + 'px Andika, Verdana, sans-serif'; }
+    var base = h * 0.66, top = base - F * 0.74, mid = base - F * 0.52, tail = base + F * 0.24;
+    c.clearRect(0, 0, w, h);
+    function line(y, col, dash, lw) { c.beginPath(); c.setLineDash(dash || []); c.strokeStyle = col; c.lineWidth = lw || 2; c.moveTo(12, y); c.lineTo(w - 12, y); c.stroke(); }
+    line(top, '#9FB0D4'); line(mid, '#9FB0D4', [8, 8]); line(base, '#EF5D60', [], 2.5); line(tail, '#C9D2E6', [3, 9]);
+    c.setLineDash([]);
+    if (hw.trace) { c.fillStyle = 'rgba(42,30,59,.16)'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(hw.word, w / 2, base); }
+  }
+
   /* ================= Results ================= */
   var moments = [];
   function finishSession() {
@@ -469,6 +532,7 @@
       if (res.passed && !S.lanterns[Q.regionId]) { S.lanterns[Q.regionId] = U.today(); S.pendingRelight = Q.regionId; res.extraGold = 60; moments.push('lantern'); }
       else if (res.passed) res.extraGold = 15;
     }
+    if (Q.mode === 'tricky') { res.extraGold = 5; res.twGood = Q.twGood; res.twMiss = Q.twMiss; }
     if (Q.mode === 'daily') {
       if (S.daily.last !== U.today()) { res.extraGold = 15; res.chest = true; S.daily.last = U.today(); S.daily.days.push(U.today()); if (S.daily.days.length > 120) S.daily.days = S.daily.days.slice(-120); }
     }
@@ -487,16 +551,18 @@
   function renderResults() {
     var res = view.res, r = region(Q.regionId) || region('spell');
     var head, sub, cls = '';
-    if (res.mode === 'try') { head = 'Practice complete!'; sub = 'You got ' + res.right + ' of ' + res.total + ' first time. The trial is now open.'; }
+    if (res.mode === 'tricky') { head = 'Word Well practice done!'; sub = 'You spelt ' + res.right + ' of ' + res.total + ' words right first time. ' + (res.right ? 'That\'s ' + res.right + ' gem' + (res.right > 1 ? 's' : '') + ' in the well!' : ''); cls = res.right === res.total ? 'win' : ''; }
+    else if (res.mode === 'try') { head = 'Practice complete!'; sub = 'You got ' + res.right + ' of ' + res.total + ' first time. The trial is now open.'; }
     else if (res.mode === 'daily') { head = res.chest ? 'Daily quest complete!' : 'Quest complete!'; sub = res.chest ? 'You opened today\'s treasure chest.' : 'You\'ve already opened today\'s chest. Come back tomorrow for another!'; }
     else if (res.passed) { head = res.mode === 'guardian' ? 'Challenge passed!' : res.mode === 'stretch' ? 'Hero mode conquered!' : 'Trial passed!'; sub = 'You got ' + res.right + ' of ' + res.total + '.'; cls = 'win'; }
     else { head = 'So close!'; sub = 'You got ' + res.right + ' of ' + res.total + '. You need ' + res.need + ' to pass. Practise a little more, then try again. You keep all your gold!'; }
-    var treasure = res.treasure ? '<div class="won-treasure"><span>' + res.treasure.emoji + '</span><p>You won the <b>' + res.treasure.name + '</b>!</p></div>' : '';
+    var twList = res.mode === 'tricky' && res.twMiss.length ? '<div class="moment"><b>Words to keep practising</b><p class="tw-again">' + res.twMiss.map(function (w) { return '<span>' + w.html + '</span>'; }).join('') + '</p><p class="small">They\'ll come back tomorrow.</p></div>' : '';
+    var treasure = (res.treasure ? '<div class="won-treasure"><span>' + res.treasure.emoji + '</span><p>You won the <b>' + res.treasure.name + '</b>!</p></div>' : '') + twList;
     app.innerHTML = '<main class="screen results-screen ' + cls + '" style="--region:' + r.color + '">' +
       '<section class="panel results"><h1>' + head + '</h1><p class="lead">' + sub + '</p>' + treasure +
       '<div class="loot"><div><span>🪙</span><b>+' + res.gold + '</b><small>gold</small></div><div><span>✨</span><b>+' + (res.xp + (res.passed ? 20 : 5)) + '</b><small>XP</small></div></div>' +
       '<div id="moment"></div>' +
-      '<div class="row center"><button class="btn big" data-act="resultsBack">Back to ' + (res.mode === 'daily' ? 'the map' : r.name) + '</button>' +
+      '<div class="row center"><button class="btn big" data-act="resultsBack">Back to ' + (res.mode === 'daily' ? 'the map' : res.mode === 'tricky' ? 'the Word Well' : r.name) + '</button>' +
       (res.mode === 'trial' && !res.passed ? '<button class="btn big primary" data-act="start" data-mode="try" data-id="' + Q.unitId + '">Practise again</button>' : '') +
       (res.mode === 'guardian' && !res.passed ? '<button class="btn big primary" data-act="guardian" data-id="' + Q.regionId + '">Try again</button>' : '') +
       '</div></section>' +
@@ -684,11 +750,18 @@
     var voiceOpts = A.voices().map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (v.voiceURI === S.settings.voiceURI ? ' selected' : '') + '>' + esc(v.name) + ' (' + esc(v.lang) + ')</option>'; }).join('');
     app.innerHTML = '<main class="screen parent-screen">' + topbar('map') + '<section class="panel parent">' +
       '<h1>Parent corner</h1>' +
-      '<div class="stat-row"><div><b>' + S.level + '</b><span>hero level</span></div><div><b>' + Object.keys(activeDays).length + '</b><span>days played</span></div><div><b>' + week.length + '</b><span>sessions this week</span></div><div><b>' + (days > 0 ? days : 0) + '</b><span>days to NAPLAN window</span></div></div>' +
+      '<div class="stat-row"><div><b>' + S.level + '</b><span>hero level</span></div><div><b>' + Object.keys(activeDays).length + '</b><span>days played</span></div><div><b>' + week.length + '</b><span>sessions this week</span></div><div><b>' + (days > 0 ? days : 0) + '</b><span>days to NAPLAN window</span></div><div><b>' + (S.handwriting || 0) + '</b><span>words handwritten</span></div></div>' +
       '<h2>Progress</h2>' + tables +
       '<h2>Words to practise</h2>' + (words.length ? '<p class="small">Missed words, most often first. The number shows how many times. The daily quest brings these back until she gets them right.</p><div class="word-cloud">' +
         words.map(function (m) { var label = m.item.indexOf(':') > -1 ? m.item.split(':')[0] : m.item; return '<span class="wc' + (m.n === 0 ? ' fixed' : '') + '">' + esc(label) + ' <small>×' + m.total + (m.n === 0 ? ' ✓' : '') + '</small></span>'; }).join('') + '</div>' : '<p class="small">No missed words yet.</p>') +
       '<h2>Maths slips</h2>' + (maths.length ? '<div class="word-cloud">' + maths.map(function (m) { return '<span class="wc">' + CT.units[m.unit].title + ' <small>×' + m.total + '</small></span>'; }).join('') + '</div>' : '<p class="small">No maths slips yet.</p>') +
+      '<h2>School tricky words</h2>' + (function () {
+        var c = twCounts(), learning = TW.words.filter(function (w) { var b = twBox(w.word); return b === 1 || b === 2; }).sort(function (a, b) { return (S.tricky[b.word].wrong || 0) - (S.tricky[a.word].wrong || 0); });
+        var mastered = TW.words.filter(function (w) { return twBox(w.word) === 3; });
+        return '<p class="small">' + c.mastered + ' mastered, ' + c.learning + ' learning, ' + c.fresh + ' not started yet, out of ' + TW.words.length + '. A word is mastered after it is spelt right first time on three different days. Edit the list in js/data/tricky.js.</p>' +
+          (learning.length ? '<h3>Still learning (most mistakes first)</h3><div class="word-cloud">' + learning.map(function (w) { return '<span class="wc">' + esc(w.word) + ' <small>×' + (S.tricky[w.word].wrong || 0) + '</small></span>'; }).join('') + '</div>' : '') +
+          (mastered.length ? '<h3>Mastered</h3><div class="word-cloud">' + mastered.map(function (w) { return '<span class="wc fixed">' + esc(w.word) + '</span>'; }).join('') + '</div>' : '');
+      })() +
       '<h2>Writing pieces</h2>' + (S.writing.length ? '<p class="small">Read each piece with her, then give 1 to 3 stars. Each new star gives her 5 gold.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Prompt</th><th>Self-check</th><th>Your stars</th></tr></thead><tbody>' +
         S.writing.map(function (w, i) { return { w: w, i: i }; }).reverse().map(function (o) {
           var w = o.w; return '<tr><td>' + w.date + '</td><td>' + esc(w.title) + ' <small>(' + (w.kind === 'narrative' ? 'story' : 'persuasive') + ')</small></td><td>' + w.ticks + '/' + w.total + '</td><td class="stars">' +
@@ -697,6 +770,7 @@
       '<h2>Settings</h2><div class="settings">' +
       '<label class="toggle"><input type="checkbox" id="setAuto"' + (S.settings.autoRead ? ' checked' : '') + '> Read questions aloud automatically</label>' +
       '<label class="toggle"><input type="checkbox" id="setSound"' + (S.settings.sound ? ' checked' : '') + '> Sound effects</label>' +
+      '<label class="toggle"><input type="checkbox" id="setHw"' + (S.settings.handwriting !== false ? ' checked' : '') + '> Handwriting pad after each correct Word Well word</label>' +
       '<label>Spelling dictation <select id="setSpell"><option value="auto"' + (S.settings.spellMode === 'auto' ? ' selected' : '') + '>Automatic (spoken if this device has a voice)</option><option value="listen"' + (S.settings.spellMode === 'listen' ? ' selected' : '') + '>Always spoken</option><option value="look"' + (S.settings.spellMode === 'look' ? ' selected' : '') + '>Look, cover, write (no sound)</option></select></label>' +
       '<label>Voice <select id="setVoice"><option value="">Default</option>' + voiceOpts + '</select></label>' +
       '<label>Speaking speed <input type="range" id="setRate" min="0.6" max="1.1" step="0.05" value="' + S.settings.rate + '"></label>' +
@@ -711,6 +785,7 @@
     document.getElementById('saveCode').value = exportCode();
     function bind(id, ev, fn) { document.getElementById(id).addEventListener(ev, fn); }
     bind('setAuto', 'change', function (e) { S.settings.autoRead = e.target.checked; save(); });
+    bind('setHw', 'change', function (e) { S.settings.handwriting = e.target.checked; save(); });
     bind('setSound', 'change', function (e) { S.settings.sound = e.target.checked; applySettings(); save(); });
     bind('setSpell', 'change', function (e) { S.settings.spellMode = e.target.value; save(); });
     bind('setVoice', 'change', function (e) { S.settings.voiceURI = e.target.value || null; applySettings(); save(); });
@@ -719,6 +794,64 @@
   function exportCode() { try { return btoa(unescape(encodeURIComponent(JSON.stringify(S)))); } catch (e) { return ''; } }
   function importCode(code) {
     try { var d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (!d || !d.v) throw 0; S = Object.assign(fresh(), d); save(); applySettings(); return true; } catch (e) { return false; }
+  }
+
+  /* ================= Word Well (school tricky words) ================= */
+  var TW = CT.tricky, TW_GAP = { 1: 1, 2: 2, 3: 5 };
+  function tw(word) { return S.tricky[word] || (S.tricky[word] = { box: 0, due: null, right: 0, wrong: 0 }); }
+  function twBox(word) { return S.tricky[word] ? S.tricky[word].box : 0; }
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  /* Spaced practice: right first time moves a word up one box (once per day), a mistake sends it back to box 1.
+     Box 1 comes back tomorrow, box 2 in two days, box 3 (mastered) in five days. */
+  function twResult(word, ok) {
+    var s = tw(word), t = U.today();
+    if (ok) { s.right++; if (s.up !== t || s.box === 0) { s.box = Math.min(3, (s.box || 0) + 1); s.up = t; } }
+    else { s.wrong++; s.box = 1; }
+    s.due = addDays(TW_GAP[s.box]); s.last = t;
+  }
+  function twCounts() { var c = { fresh: 0, learning: 0, mastered: 0 }; TW.words.forEach(function (w) { var b = twBox(w.word); if (b === 0) c.fresh++; else if (b === 3) c.mastered++; else c.learning++; }); return c; }
+  function twDue() { var t = U.today(); return TW.words.filter(function (w) { var s = S.tricky[w.word]; return s && s.box > 0 && s.due && s.due <= t; }).sort(function (a, b) { return twBox(a.word) - twBox(b.word); }); }
+  function twTodayList() {
+    var due = twDue().slice(0, 10), fresh = TW.words.filter(function (w) { return twBox(w.word) === 0; });
+    return due.concat(fresh.slice(0, Math.max(0, Math.min(6, 10 - due.length))));
+  }
+  function wellSVG(frac, gems) {
+    var water = ART.shade('#2BA79A', -0.5 + frac * 0.8), out = '<svg class="well-svg" viewBox="0 0 240 230" aria-hidden="true">';
+    out += '<path d="M56 74 V150 M184 74 V150" stroke="' + ART.INK + '" stroke-width="12" stroke-linecap="round"/><path d="M56 74 V150 M184 74 V150" stroke="#B5793F" stroke-width="6" stroke-linecap="round"/>';
+    out += '<path d="M28 80 L120 24 L212 80 Z" fill="#D9668B" stroke="' + ART.INK + '" stroke-width="4" stroke-linejoin="round"/><path d="M60 80 L120 44 L180 80" fill="none" stroke="#B55277" stroke-width="3"/>';
+    out += '<path d="M120 80 V112" stroke="' + ART.INK + '" stroke-width="2.5"/><path d="M108 112 H132 L128 130 H112 Z" fill="#B5793F" stroke="' + ART.INK + '" stroke-width="3" stroke-linejoin="round"/>';
+    if (frac > 0) out += '<ellipse cx="120" cy="150" rx="' + (70 + frac * 40) + '" ry="' + (20 + frac * 14) + '" fill="#5FE0D0" opacity="' + (0.15 + frac * 0.35).toFixed(2) + '" class="well-glow"/>';
+    out += '<ellipse cx="120" cy="150" rx="82" ry="20" fill="#1C2541" stroke="' + ART.INK + '" stroke-width="4"/><ellipse cx="120" cy="151" rx="70" ry="14" fill="' + water + '"/>';
+    for (var i = 0; i < Math.min(gems, 16); i++) out += ART.star(70 + (i * 37) % 100, 146 + (i % 3) * 4, 3.5, ['#FFE38A', '#FF9EBB', '#9BD7FF'][i % 3]);
+    out += '<path d="M38 150 V202 Q120 226 202 202 V150 Q120 172 38 150 Z" fill="#9AA3B5" stroke="' + ART.INK + '" stroke-width="4" stroke-linejoin="round"/>';
+    [[60, 170], [100, 178], [140, 178], [180, 170], [78, 194], [120, 200], [162, 194]].forEach(function (p) { out += '<rect x="' + (p[0] - 16) + '" y="' + (p[1] - 7) + '" width="32" height="14" rx="5" fill="#B8C0CF" stroke="' + ART.INK + '" stroke-width="2"/>'; });
+    return out + '</svg>';
+  }
+  function renderTricky() {
+    var c = twCounts(), total = TW.words.length, today = twTodayList(), frac = total ? c.mastered / total : 0;
+    var groups = TW.groups.map(function (g) {
+      var m = g.words.filter(function (w) { return twBox(w.word) === 3; }).length;
+      return '<section class="tw-group"><div class="tw-group-head"><h3>' + g.name + '</h3><span class="small">' + m + ' of ' + g.words.length + ' mastered</span><span class="spacer"></span>' +
+        '<button class="btn small" data-act="twLearn" data-g="' + g.id + '">👂 Hear the words</button><button class="btn small" data-act="twGroup" data-g="' + g.id + '">Practise these</button></div>' +
+        '<div class="tw-chips">' + g.words.map(function (w) { return '<span class="tw-chip b' + twBox(w.word) + '">' + esc(w.word) + '</span>'; }).join('') + '</div></section>';
+    }).join('');
+    app.innerHTML = '<main class="screen tricky-screen">' + topbar('map') + '<section class="panel">' +
+      '<div class="tw-head">' + wellSVG(frac, c.mastered) + '<div class="tw-intro"><h1>The Word Well</h1><p>Your school tricky words. Listen, spell the word, and drop a gem in the well. Words keep coming back until you know them by heart.</p>' +
+      '<div class="tw-stats"><span class="tw-chip b0">New: ' + c.fresh + '</span><span class="tw-chip b1">Learning: ' + c.learning + '</span><span class="tw-chip b3">Mastered: ' + c.mastered + ' of ' + total + '</span></div>' +
+      (today.length ? '<button class="btn big primary" data-act="twToday">✨ Today\'s words (' + today.length + ')</button>'
+        : '<p class="lead">All done for today! Your review words come back tomorrow.</p><button class="btn big" data-act="twExtra">Extra practice</button>') +
+      '</div></div>' +
+      '<p class="small">Grey means new, gold means learning, and green means mastered. A word is mastered once you spell it right on three different days.</p>' + groups + '</section></main>';
+  }
+  function twLearn(gid) {
+    var g = TW.groups.find(function (x) { return x.id === gid; }); if (!g) return;
+    modal('<h2>' + g.name + '</h2><p class="small">Tap 🔊 to hear a word. The coloured letters are the tricky part to learn by heart.</p><div class="tw-learn">' + g.words.map(function (w) {
+      return '<div class="example">' + speakBtn(w.word, 'Hear ' + w.word) + '<span class="ex-word">' + w.html + '</span>' + (w.tip ? '<span class="ex-tip">' + esc(w.tip) + '</span>' : '') + '</div>';
+    }).join('') + '</div><div class="row center"><button class="btn" data-act="close">Close</button><button class="btn primary" data-act="twGroup" data-g="' + g.id + '">Practise these</button></div>', 'wide');
+  }
+  function twStart(list, title) {
+    if (!list.length) { toast('No words to practise right now.'); return; }
+    startSession('tricky', { words: list, title: title });
   }
 
   /* ================= Writing Studio ================= */
@@ -787,6 +920,20 @@
     },
     mirrorSave: function () { ['skin', 'hair', 'hairStyle', 'eyes', 'freckles', 'glasses', 'tunic', 'cloak'].forEach(function (k) { S.hero[k] = mirror[k]; }); save(); toast('Looking great!'); go('home'); },
     home: function () { go('home'); },
+    tricky: function () { go('tricky'); },
+    hwTrace: function (el) { if (!hw) return; hw.trace = !hw.trace; drawGuide(); el.textContent = hw.trace ? 'Hide the dotted word' : 'Show a dotted word to trace'; },
+    hwClear: function () { if (!hw) return; var c = hw.k.getContext('2d'); c.clearRect(0, 0, hw.w, hw.h); hw.strokes = 0; var b = document.querySelector('[data-act="hwDone"]'); if (b && !hw.done) b.disabled = true; },
+    hwDone: function (el) {
+      if (!hw || hw.done || !hw.strokes) return;
+      hw.done = true; el.disabled = true; el.textContent = 'Beautiful writing! ✓';
+      S.handwriting = (S.handwriting || 0) + 1; S.gold += 1; if (Q) Q.gold += 1; save();
+      A.sfx('coin'); floatReward('+1 🪙', el); setPair('cheer');
+      var t = document.getElementById('buddyTalk'); if (t) t.textContent = 'Lovely handwriting!';
+    },
+    twToday: function () { twStart(twTodayList(), 'Today\'s words'); },
+    twExtra: function () { var pool = TW.words.filter(function (w) { return twBox(w.word) > 0; }); pool = shuffle(pool).sort(function (a, b) { return twBox(a.word) - twBox(b.word); }); twStart((pool.length ? pool : shuffle(TW.words)).slice(0, 10), 'Extra practice'); },
+    twLearn: function (el) { twLearn(el.dataset.g); },
+    twGroup: function (el) { var g = TW.groups.find(function (x) { return x.id === el.dataset.g; }); if (!g) return; closeModal(); twStart(shuffle(g.words).sort(function (a, b) { return (twBox(a.word) === 3) - (twBox(b.word) === 3); }).slice(0, 10), g.name); },
     mirror: function () { mirror = Object.assign({}, S.hero); go('mirror'); },
     slot: function (el) { openSlot(el.getAttribute('data-slot')); },
     homeBuy: function (el) { homeBuy(el.dataset.id); },
@@ -838,8 +985,8 @@
     quit: function () {
       modal('<h2>Leave this quest?</h2><p>You keep the gold and XP you have earned so far.</p><div class="row center"><button class="btn" data-act="close">Keep going</button><button class="btn primary" data-act="quitYes">Leave</button></div>');
     },
-    quitYes: function () { var rid = Q && Q.regionId, md = Q && Q.mode; Q = null; if (md === 'daily' || !rid) go('map'); else go('region', { id: rid }); },
-    resultsBack: function () { var res = view.res; if (res.mode === 'daily') go('map'); else go('region', { id: Q.regionId }); },
+    quitYes: function () { var rid = Q && Q.regionId, md = Q && Q.mode; Q = null; if (md === 'tricky') go('tricky'); else if (md === 'daily' || !rid) go('map'); else go('region', { id: rid }); },
+    resultsBack: function () { var res = view.res; if (res.mode === 'tricky') go('tricky'); else if (res.mode === 'daily') go('map'); else go('region', { id: Q.regionId }); },
     shop: function () { go('shop'); },
     studio: function () { go('studio', { tab: view.tab || (wDraft && wDraft.kind) || 'narrative' }); },
     'back-tower': function () { go('region', { id: 'write' }); },

@@ -60,6 +60,16 @@ Tap the ⚙ in the top-right corner and set a 4-digit PIN. The parent corner sho
 - **The sticker book** in Treasures collects milestone stickers. A 💯 badge appears on any treasure she won with a perfect trial.
 - **Bonus gold:** the parent corner has buttons to give her gold for real-world effort.
 
+## Word Well (school tricky words)
+
+Tap **Tricky words** on the map. These are the 76 tricky words from her school handbooks, kept in `js/data/tricky.js`, where you can add or change them.
+
+- **Hearing and spelling:** she hears each word said on its own, then in a sentence, then on its own again, and types it.
+- **Spaced practice:** if she spells a word right first time, it moves up a box. If she gets it wrong, it goes back to box 1. Box 1 words come back the next day, box 2 words after two days, and mastered words after five days. A word is mastered once she's spelt it right on three different days.
+- **Mistakes:** after a mistake she sees the correct spelling with the tricky part highlighted, plus a memory tip. Then it's hidden and she spells it from memory.
+- **Handwriting:** after each correct spelling, a pad appears where she can write the word with a finger or stylus. It has school-style lines and an optional dotted word to trace. You can switch the pad off in the parent corner.
+- **Each day:** "Today's words" gives up to 10 words, with review words first, then up to 6 new ones.
+
 ## Writing Studio
 
 Inside Inkwell Tower she picks a story or persuasive task, then:

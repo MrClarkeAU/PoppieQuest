@@ -559,6 +559,33 @@ tr.ok td:first-child::before { content: '⭐ '; }
 .sticker.got > span { background: radial-gradient(circle at 35% 30%, #FFF8D6, #FFC145); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); color: inherit; }
 .sticker-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
 .sticker-row .sticker { width: 130px; }
+/* ---------- Word Well ---------- */
+.tw-head { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.well-svg { width: 220px; flex: none; }
+.well-glow { animation: glow 3s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.tw-intro { flex: 1; min-width: 260px; }
+.tw-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+.tw-chip { display: inline-block; border: 2px solid var(--ink); border-radius: 12px; padding: 2px 10px; font-size: 1.05rem; background: #E8E1F0; }
+.tw-chip.b1, .tw-chip.b2 { background: #FFE08A; }
+.tw-chip.b3 { background: #9FE0B4; }
+.tw-group { background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 10px 14px; margin-top: 12px; }
+.tw-group-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tw-group-head h3 { margin: 0; }
+.tw-group-head .spacer { flex: 1; }
+.tw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tw-learn { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; text-align: left; margin: 10px 0; }
+.tw-look { font-size: 2.4rem; letter-spacing: .06em; font-weight: 700; margin: 6px 0; }
+.tw-again { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 1.6rem; font-weight: 700; }
+.tw-again span { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 0 10px; }
+
+/* ---------- Handwriting pad ---------- */
+.hw { margin-top: 12px; background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 10px 12px; }
+.hw-title { margin: 0 0 6px; font-size: 1.15rem; }
+.hw-box { position: relative; width: 100%; height: 180px; border: 2px dashed #9FB0D4; border-radius: 12px; background: #FFFDF6; touch-action: none; }
+.hw-box canvas { position: absolute; inset: 0; touch-action: none; }
+.hw-box #hwInk { cursor: crosshair; }
+.hw-tools { margin-top: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

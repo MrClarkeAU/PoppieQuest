@@ -232,6 +232,28 @@
       words: { unit: 'skill', learn: 'Learn the skill', try: 'Practise', trial: 'Take the trial' } }
   ];
 
+  /* ---------- Word Well (school tricky words) ---------- */
+  var tricky = { groups: [], words: [], byWord: {} };
+  (window.LQ_TRICKY || []).forEach(function (g) {
+    var grp = { id: g.id, name: g.name, words: [] };
+    g.words.forEach(function (w) {
+      var p = parse(w[0]);
+      if (tricky.byWord[p.word]) return; // keep the first time a word appears
+      var item = { word: p.word, p: p, sentence: w[1], tip: w[2] || '', group: g.id, html: hl(p) };
+      item.dictate = p.word + '. ' + w[1] + ' ' + p.word + '.';
+      tricky.byWord[p.word] = item; tricky.words.push(item); grp.words.push(item);
+    });
+    tricky.groups.push(grp);
+  });
+  tricky.question = function (item) {
+    return {
+      type: 'input', listen: true, tricky: true, prompt: 'Listen, then spell the word.',
+      html: '<p class="sentence">' + blankIn(item.sentence, item.word) + '</p>',
+      dictate: item.dictate, say: item.dictate, flash: item.word, answer: item.word, alts: [item.word.replace(/'/g, '’')],
+      hint: item.tip, explain: 'It\'s spelt <b class="spelt">' + item.html + '</b>.' + (item.tip ? ' ' + item.tip : ''), item: item
+    };
+  };
+
   var intro = [
     'Long ago, four great lanterns lit up the land of Emberfall. Their light kept everyone safe and happy.',
     'One stormy night, a great wind blew all four lanterns out. Now the land is growing dark.',
@@ -260,8 +282,9 @@
       }
       if (u.kind === 'reading') u.def.passages.forEach(function (p) { add(passageText(p)); });
     });
+    tricky.words.forEach(function (w) { add(w.dictate); add(w.word); });
     return out;
   }
 
-  window.LQ_CONTENT = { regions: regions, units: units, intro: intro, guardianLine: guardianLine, passageText: passageText, speakables: speakables, writing: window.LQ_WRITING, helpers: { parse: parse, hl: hl, blankIn: blankIn } };
+  window.LQ_CONTENT = { regions: regions, units: units, intro: intro, guardianLine: guardianLine, passageText: passageText, speakables: speakables, writing: window.LQ_WRITING, tricky: tricky, helpers: { parse: parse, hl: hl, blankIn: blankIn } };
 })();

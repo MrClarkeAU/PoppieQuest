@@ -102,5 +102,8 @@ window.LQ_STICKERS = [
   { id: 'lantern-num', emoji: '🟡', name: 'Golden lantern', hint: 'Relight the Number Peaks lantern' },
   { id: 'lantern-read', emoji: '🟢', name: 'Green lantern', hint: 'Relight the Storywood lantern' },
   { id: 'lantern-write', emoji: '🩷', name: 'Rose lantern', hint: 'Relight the Inkwell Tower lantern' },
-  { id: 'all-lanterns', emoji: '🌈', name: 'Light of Emberfall', hint: 'Relight all four lanterns' }
+  { id: 'all-lanterns', emoji: '🌈', name: 'Light of Emberfall', hint: 'Relight all four lanterns' },
+  { id: 'tricky-first', emoji: '🪣', name: 'First drop', hint: 'Finish a Word Well practice' },
+  { id: 'tricky-10', emoji: '💎', name: 'Word collector', hint: 'Master 10 school tricky words' },
+  { id: 'tricky-all', emoji: '🏆', name: 'Word Well wizard', hint: 'Master all your school tricky words' }
 ];
