@@ -54,6 +54,7 @@ const CT = ctx.window.LQ_CONTENT;
 const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
 const keyFor = (t) => crypto.createHash('sha256').update(norm(t), 'utf8').digest('hex').slice(0, 16);
 
+const allItems = CT.speakables().map((t) => ({ text: norm(t), key: keyFor(t) }));
 let texts = CT.speakables();
 if (val('--only') === 'tricky') {
   const t = [];
@@ -124,18 +125,19 @@ writeOutputs();
 
 function writeOutputs() {
   // Manifest: which clips exist (the game only plays clips listed here)
-  const present = items.filter((it) => fs.existsSync(path.join(audioDir, it.key + '.mp3')));
+  // Always list every clip that exists, not just the ones chosen with --only
+  const present = allItems.filter((it) => fs.existsSync(path.join(audioDir, it.key + '.mp3')));
   const manifest = Object.fromEntries(present.map((it) => [it.key, 1]));
   fs.writeFileSync(path.join(root, 'js/audio-manifest.js'), 'window.LQ_AUDIO_FILES = ' + JSON.stringify(manifest) + ';\n');
   // Review page
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const rows = items.map((it) => {
+  const rows = allItems.map((it) => {
     const has = present.includes(it);
     return `<tr><td><code>${it.key}</code></td><td>${esc(it.text)}</td><td>${has ? `<audio controls preload="none" src="${it.key}.mp3"></audio>` : '<i>not recorded</i>'}</td></tr>`;
   }).join('\n');
   fs.writeFileSync(path.join(audioDir, 'review.html'), `<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Audio review</title>
 <style>body{font-family:system-ui,sans-serif;margin:20px}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ddd;padding:6px;vertical-align:top}code{font-size:12px}</style></head>
-<body><h1>Audio review</h1><p>${present.length} of ${items.length} lines recorded. Listen for odd pronunciation (for example "read" said as "red"). To re-record, run <code>node tools/make-audio.mjs --redo KEY1,KEY2</code>.</p>
+<body><h1>Audio review</h1><p>${present.length} of ${allItems.length} lines recorded. Listen for odd pronunciation (for example "read" said as "red"). To re-record, run <code>node tools/make-audio.mjs --redo KEY1,KEY2</code>.</p>
 <table>${rows}</table></body></html>\n`);
   console.log(`Manifest lists ${present.length} clips. Review page: audio/review.html`);
 }
